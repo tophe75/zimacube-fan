@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+build.log
+upload.log
+.claude/

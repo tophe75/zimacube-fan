@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 560" width="1060" height="560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <title>zimacube-fan wiring: ESP32-C3 SuperMini, SSD1306 OLED, two Noctua 5V PWM fans</title>
+  <defs>
+    <!-- ground symbol, origin = top of the symbol -->
+    <g id="gnd" stroke="#222" stroke-width="2" stroke-linecap="round">
+      <line x1="-10" y1="0" x2="10" y2="0"/>
+      <line x1="-6" y1="5" x2="6" y2="5"/>
+      <line x1="-2" y1="10" x2="2" y2="10"/>
+    </g>
+  </defs>
+  <rect width="1060" height="560" fill="#ffffff"/>
+
+  <text x="20" y="32" font-size="18" font-weight="600" fill="#222">zimacube-fan wiring</text>
+  <text x="20" y="52" font-size="12" fill="#555">ESP32-C3 SuperMini seen from the top (buttons and chip visible), USB-C up: 5V/GND/3V3 on the right, GPIO 5…21 on the left.</text>
+  <text x="20" y="68" font-size="12" fill="#555">Check the labels on your board: clones differ.</text>
+
+  <!-- ============ Fan 2 (NVMe): GPIO5 PWM, GPIO10 tach ============ -->
+  <!-- PWM: GPIO5 -> 1k -> fan (runs above fan 1) -->
+  <line x1="540" y1="170" x2="360" y2="170" stroke="#1f6fd1" stroke-width="3"/>
+  <rect x="320" y="163" width="40" height="14" rx="2" fill="#f3e7c9" stroke="#8a6d3b" stroke-width="1.5"/>
+  <text x="340" y="157" font-size="11" fill="#8a6d3b" text-anchor="middle">1 kΩ</text>
+  <line x1="320" y1="170" x2="210" y2="170" stroke="#1f6fd1" stroke-width="3"/>
+  <!-- tach: GPIO10 -> fan (runs below fan 1), 10k pull-up to 3V3 -->
+  <line x1="540" y1="370" x2="210" y2="370" stroke="#2e9e44" stroke-width="3"/>
+  <circle cx="250" cy="370" r="4" fill="#2e9e44"/>
+  <line x1="250" y1="370" x2="250" y2="382" stroke="#2e9e44" stroke-width="2"/>
+  <rect x="243" y="382" width="14" height="32" rx="2" fill="#f3e7c9" stroke="#8a6d3b" stroke-width="1.5"/>
+  <text x="262" y="403" font-size="11" fill="#8a6d3b">10 kΩ</text>
+  <line x1="250" y1="414" x2="250" y2="428" stroke="#e67e22" stroke-width="2"/>
+  <rect x="230" y="428" width="40" height="20" rx="3" fill="#e67e22"/>
+  <text x="250" y="442" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">3V3</text>
+
+  <rect x="40" y="150" width="170" height="240" rx="8" fill="#6b4f3a"/>
+  <text x="125" y="262" font-size="13" font-weight="600" fill="#fff" text-anchor="middle">Fan 2 · NVMe</text>
+  <text x="125" y="278" font-size="11" fill="#f0dcc8" text-anchor="middle">NF-A4x10 5V PWM</text>
+  <g font-size="10" fill="#f0dcc8">
+    <text x="202" y="166" text-anchor="end">PWM</text>
+    <text x="202" y="366" text-anchor="end">tach</text>
+    <text x="150" y="384" text-anchor="middle">GND</text>
+    <text x="95" y="384" text-anchor="middle">+5V</text>
+  </g>
+  <g fill="#c9a227"><circle cx="210" cy="170" r="4"/><circle cx="210" cy="370" r="4"/><circle cx="150" cy="390" r="4"/><circle cx="95" cy="390" r="4"/></g>
+  <!-- fan 2 power leads -->
+  <line x1="150" y1="390" x2="150" y2="422" stroke="#222" stroke-width="3"/>
+  <use href="#gnd" x="150" y="422"/>
+  <line x1="95" y1="390" x2="95" y2="418" stroke="#e5c100" stroke-width="3"/>
+  <rect x="77" y="418" width="36" height="20" rx="3" fill="#d62728"/>
+  <text x="95" y="432" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">5V</text>
+
+  <!-- ============ Fan 1 (NIC): GPIO6 PWM, GPIO7 tach ============ -->
+  <!-- PWM: GPIO6 -> 1k -> fan -->
+  <line x1="540" y1="210" x2="495" y2="210" stroke="#1f6fd1" stroke-width="3"/>
+  <rect x="455" y="203" width="40" height="14" rx="2" fill="#f3e7c9" stroke="#8a6d3b" stroke-width="1.5"/>
+  <text x="475" y="197" font-size="11" fill="#8a6d3b" text-anchor="middle">1 kΩ</text>
+  <line x1="455" y1="210" x2="420" y2="210" stroke="#1f6fd1" stroke-width="3"/>
+  <!-- tach: GPIO7 -> fan, 10k pull-up to 3V3 -->
+  <line x1="540" y1="250" x2="420" y2="250" stroke="#2e9e44" stroke-width="3"/>
+  <circle cx="470" cy="250" r="4" fill="#2e9e44"/>
+  <line x1="470" y1="250" x2="470" y2="262" stroke="#2e9e44" stroke-width="2"/>
+  <rect x="463" y="262" width="14" height="32" rx="2" fill="#f3e7c9" stroke="#8a6d3b" stroke-width="1.5"/>
+  <text x="482" y="283" font-size="11" fill="#8a6d3b">10 kΩ</text>
+  <line x1="470" y1="294" x2="470" y2="308" stroke="#e67e22" stroke-width="2"/>
+  <rect x="450" y="308" width="40" height="20" rx="3" fill="#e67e22"/>
+  <text x="470" y="322" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">3V3</text>
+
+  <rect x="270" y="190" width="150" height="90" rx="8" fill="#6b4f3a"/>
+  <text x="345" y="226" font-size="13" font-weight="600" fill="#fff" text-anchor="middle">Fan 1 · NIC</text>
+  <text x="345" y="242" font-size="11" fill="#f0dcc8" text-anchor="middle">NF-A4x20 5V PWM</text>
+  <g font-size="10" fill="#f0dcc8">
+    <text x="412" y="207" text-anchor="end">PWM</text>
+    <text x="412" y="262" text-anchor="end">tach</text>
+    <text x="370" y="274" text-anchor="middle">GND</text>
+    <text x="315" y="274" text-anchor="middle">+5V</text>
+  </g>
+  <g fill="#c9a227"><circle cx="420" cy="210" r="4"/><circle cx="420" cy="250" r="4"/><circle cx="370" cy="280" r="4"/><circle cx="315" cy="280" r="4"/></g>
+  <!-- fan 1 power leads -->
+  <line x1="370" y1="280" x2="370" y2="312" stroke="#222" stroke-width="3"/>
+  <use href="#gnd" x="370" y="312"/>
+  <line x1="315" y1="280" x2="315" y2="308" stroke="#e5c100" stroke-width="3"/>
+  <rect x="297" y="308" width="36" height="20" rx="3" fill="#d62728"/>
+  <text x="315" y="322" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">5V</text>
+
+  <!-- ============ ESP32-C3 SuperMini (top view, USB-C up) ============ -->
+  <text x="610" y="100" font-size="11" fill="#555" text-anchor="middle">USB-C → NAS (power + serial)</text>
+  <rect x="585" y="112" width="50" height="22" rx="5" fill="#9aa4ae"/>
+  <rect x="540" y="130" width="140" height="360" rx="10" fill="#1e3a5f"/>
+  <text x="610" y="472" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">ESP32-C3</text>
+  <text x="610" y="484" font-size="10" fill="#cfd8e3" text-anchor="middle">SuperMini</text>
+  <!-- left row: GPIO 5, 6, 7, 8, 9, 10, 20, 21 -->
+  <g font-size="12" text-anchor="start">
+    <text x="552" y="174" fill="#fff" font-weight="600">5</text>
+    <text x="552" y="214" fill="#fff" font-weight="600">6</text>
+    <text x="552" y="254" fill="#fff" font-weight="600">7</text>
+    <text x="552" y="294" fill="#7f93a8">8</text>
+    <text x="552" y="334" fill="#7f93a8">9</text>
+    <text x="552" y="374" fill="#fff" font-weight="600">10</text>
+    <text x="552" y="414" fill="#7f93a8">20</text>
+    <text x="552" y="454" fill="#7f93a8">21</text>
+  </g>
+  <!-- right row: 5V, GND, 3V3, GPIO 4, 3, 2, 1, 0 -->
+  <g font-size="12" text-anchor="end">
+    <text x="668" y="174" fill="#fff" font-weight="600">5V</text>
+    <text x="668" y="214" fill="#fff" font-weight="600">GND</text>
+    <text x="668" y="254" fill="#fff" font-weight="600">3V3</text>
+    <text x="668" y="294" fill="#fff" font-weight="600">4</text>
+    <text x="668" y="334" fill="#fff" font-weight="600">3</text>
+    <text x="668" y="374" fill="#7f93a8">2</text>
+    <text x="668" y="414" fill="#7f93a8">1</text>
+    <text x="668" y="454" fill="#7f93a8">0</text>
+  </g>
+  <g fill="#c9a227">
+    <circle cx="540" cy="170" r="5"/><circle cx="540" cy="210" r="5"/><circle cx="540" cy="250" r="5"/><circle cx="540" cy="290" r="5" fill="#5d6d7e"/>
+    <circle cx="540" cy="330" r="5" fill="#5d6d7e"/><circle cx="540" cy="370" r="5"/><circle cx="540" cy="410" r="5" fill="#5d6d7e"/><circle cx="540" cy="450" r="5" fill="#5d6d7e"/>
+    <circle cx="680" cy="170" r="5"/><circle cx="680" cy="210" r="5"/><circle cx="680" cy="250" r="5"/><circle cx="680" cy="290" r="5"/>
+    <circle cx="680" cy="330" r="5"/><circle cx="680" cy="370" r="5" fill="#5d6d7e"/><circle cx="680" cy="410" r="5" fill="#5d6d7e"/><circle cx="680" cy="450" r="5" fill="#5d6d7e"/>
+  </g>
+
+  <!-- 5V pin -> flag -->
+  <line x1="680" y1="170" x2="715" y2="170" stroke="#d62728" stroke-width="3"/>
+  <rect x="715" y="160" width="36" height="20" rx="3" fill="#d62728"/>
+  <text x="733" y="174" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">5V</text>
+
+  <!-- C3 -> OLED (straight, no crossings) -->
+  <g stroke-width="3" fill="none">
+    <line x1="680" y1="210" x2="840" y2="210" stroke="#222"/>
+    <line x1="680" y1="250" x2="840" y2="250" stroke="#e67e22"/>
+    <line x1="680" y1="290" x2="840" y2="290" stroke="#17a2b8"/>
+    <line x1="680" y1="330" x2="840" y2="330" stroke="#8e44ad"/>
+  </g>
+  <g font-size="11" text-anchor="middle">
+    <text x="760" y="204" fill="#222">GND</text>
+    <text x="760" y="244" fill="#e67e22">3V3</text>
+    <text x="760" y="284" fill="#17a2b8">SCL</text>
+    <text x="760" y="324" fill="#8e44ad">SDA</text>
+  </g>
+  <g fill="#c9a227"><circle cx="840" cy="210" r="4"/><circle cx="840" cy="250" r="4"/><circle cx="840" cy="290" r="4"/><circle cx="840" cy="330" r="4"/></g>
+
+  <!-- ============ OLED ============ -->
+  <rect x="840" y="180" width="180" height="180" rx="6" fill="#141414"/>
+  <rect x="900" y="196" width="105" height="64" rx="2" fill="#1b2a4a"/>
+  <text x="952" y="232" font-size="11" fill="#8fb3ff" text-anchor="middle">128×64</text>
+  <text x="900" y="300" font-size="13" font-weight="600" fill="#fff">OLED</text>
+  <text x="900" y="317" font-size="11" fill="#bbb">SSD1306, I2C 0x3C</text>
+  <text x="900" y="334" font-size="11" fill="#bbb">VCC = 3.3 V</text>
+  <g font-size="11" fill="#fff">
+    <text x="848" y="214">GND</text>
+    <text x="848" y="254">VCC</text>
+    <text x="848" y="294">SCL</text>
+    <text x="848" y="334">SDA</text>
+  </g>
+
+  <!-- ============ legend ============ -->
+  <g font-size="12" fill="#333">
+    <rect x="20" y="500" width="34" height="18" rx="3" fill="#d62728"/><text x="37" y="513" font-size="11" fill="#fff" text-anchor="middle">5V</text>
+    <rect x="58" y="500" width="34" height="18" rx="3" fill="#e67e22"/><text x="75" y="513" font-size="11" fill="#fff" text-anchor="middle">3V3</text>
+    <use href="#gnd" x="108" y="503"/>
+    <text x="128" y="514">= wire to the C3 pin with that name (one pin each: join the wires there, e.g. with a small terminal strip or a solder joint).</text>
+    <text x="20" y="540">Fan leads in Noctua colours: </text>
+    <line x1="190" y1="536" x2="214" y2="536" stroke="#222" stroke-width="3"/><text x="220" y="540">GND</text>
+    <line x1="262" y1="536" x2="286" y2="536" stroke="#e5c100" stroke-width="3"/><text x="292" y="540">+5V</text>
+    <line x1="334" y1="536" x2="358" y2="536" stroke="#2e9e44" stroke-width="3"/><text x="364" y="540">tach</text>
+    <line x1="410" y1="536" x2="434" y2="536" stroke="#1f6fd1" stroke-width="3"/><text x="440" y="540">PWM.</text>
+    <text x="490" y="540">Dots on a wire = joined. Nothing else crosses.</text>
+  </g>
+</svg>

@@ -1,0 +1,270 @@
+// zimacube-fan: ESP32-C3 controller for two 40 mm fans inside a ZimaCube Pro NAS.
+//   Fan 1 "NIC":  Noctua NF-A4x20 5V PWM in the printed duct over the 10G NIC module
+//                 (the thicker fan has more static pressure, which the duct needs).
+//   Fan 2 "NVMe": Noctua NF-A4x10 5V PWM blowing over the 4 bay NVMe drives.
+//   Swap them by swapping the plugs; each fan follows its own temperature.
+//
+// Board:     ESP32-C3 (e.g. SuperMini), Arduino-ESP32 core 3.x.
+//            Tools > USB CDC On Boot = Enabled (Serial = the native USB port).
+//            Or PlatformIO: platformio.ini in this folder (pioarduino platform = core 3.x).
+// Libraries: Adafruit SSD1306, Adafruit GFX (Library Manager).
+// Power:     both fans from the C3's 5V pin (USB VBUS); together well under 0.5 A.
+//
+// Wiring per fan (Noctua colours):
+//   black  GND   -> GND
+//   yellow +5V   -> 5V
+//   green  tach  -> tach pin, plus 10k pull-up to 3V3
+//   blue   PWM   -> PWM pin through a 1k series resistor
+//   Fan 1: PWM GPIO 6, tach GPIO 7.   Fan 2: PWM GPIO 5, tach GPIO 10.
+//   OLED SSD1306 I2C: VCC 3V3, GND, SDA GPIO 3, SCL GPIO 4 (moved Dec 7).
+//   Panel size: 0.91" 128x32 (OLED_HEIGHT=32, PlatformIO env c3) or 0.96" 128x64 (env c3_oled64;
+//   also the default in the Arduino IDE).
+//   Both answer the same on I2C, so the size can't be detected: build for the one you fit.
+//
+// Serial protocol (115200, lines end in \n):
+//   host -> "T <nic> <nvme>"   temperatures in degrees C; -1 = unknown
+//   host -> "?"                status only
+//   host -> "VER?"             "VER <firmware version> oled=<32|64>"
+//   host -> "I2C?"             bench: "I2C <addrs hex> oled=<addr|no>", re-inits the OLED
+//                              (if empty, also scans with SDA/SCL swapped: "swapped:<addr>")
+//   host -> "PINS?"            bench: "PINS sda=<0|1> scl=<0|1>" with internal pull-downs;
+//                              1 = the OLED module's pull-up is there, i.e. it's connected and powered
+//                              then "pullup: sda=<0|1> scl=<0|1>" with internal pull-ups; 0 = line held low
+//   ESP  -> "OK <nic%> <nic_rpm> <nvme%> <nvme_rpm> <failsafe 0|1>"
+//
+// Safety: each fan runs at full speed at power-up until its first valid temperature,
+// and again if none has arrived for DATA_TIMEOUT_MS. No fan goes below its minimum.
+
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define FW_VERSION "1.0"
+
+const int PIN_SDA = 3;
+const int PIN_SCL = 4;
+const unsigned long DATA_TIMEOUT_MS = 180000UL;   // 3 min without data -> full speed
+const int PULSES_PER_REV = 2;
+const uint32_t PWM_FREQ = 25000;                   // Intel 4-pin spec
+const uint8_t  PWM_BITS = 8;
+
+struct Fan {
+  const char *name;
+  int pinPwm, pinTach;
+  int tLow, tHigh;          // curve: tLow -> dutyMin, tHigh -> 100 %
+  int dutyMin;
+  // state
+  volatile uint32_t pulses;
+  volatile uint32_t lastPulseUs;
+  int temp;
+  bool gotData;
+  unsigned long lastDataMs;
+  int duty;
+  int rpm;
+};
+
+// Curves: the NIC throttles/flaps in the 80s; the Samsung 980s throttle around 80 C.
+Fan fans[2] = {
+  {"NIC",  6, 7,  50, 75, 30},
+  {"NVMe", 5, 10, 45, 70, 30},
+};
+
+#ifndef OLED_HEIGHT
+#define OLED_HEIGHT 64                          // 32 for the 0.91" panel (Arduino IDE: change it here)
+#endif
+Adafruit_SSD1306 oled(128, OLED_HEIGHT, &Wire, -1);
+bool haveOled = false;
+uint8_t oledAddr = 0;
+String line;
+
+static inline void countPulse(Fan &f) {
+  uint32_t now = micros();
+  if (now - f.lastPulseUs > 2000) {   // debounce PWM noise (max ~5000 rpm = 6 ms/pulse)
+    f.pulses = f.pulses + 1;
+    f.lastPulseUs = now;
+  }
+}
+// No IRAM_ATTR: in core 3.x GPIO ISRs only need IRAM with CONFIG_ARDUINO_ISR_IRAM (off by default,
+// micros() itself is in flash), and this sketch never writes flash. The .ino preprocessor
+// would also drop the attribute, since its generated prototypes do not carry it.
+void onTach0() { countPulse(fans[0]); }
+void onTach1() { countPulse(fans[1]); }
+
+bool failsafe(const Fan &f) {
+  return !f.gotData || (millis() - f.lastDataMs > DATA_TIMEOUT_MS);
+}
+
+int curve(const Fan &f) {
+  if (f.temp <= f.tLow)  return f.dutyMin;
+  if (f.temp >= f.tHigh) return 100;
+  return f.dutyMin + (f.temp - f.tLow) * (100 - f.dutyMin) / (f.tHigh - f.tLow);
+}
+
+void applyDuty(Fan &f) {
+  f.duty = failsafe(f) ? 100 : curve(f);
+  ledcWrite(f.pinPwm, (uint32_t)f.duty * ((1u << PWM_BITS) - 1) / 100);
+}
+
+void setTemp(Fan &f, int t) {
+  if (t > 0 && t < 150) {
+    f.temp = t;
+    f.gotData = true;
+    f.lastDataMs = millis();
+  }
+  applyDuty(f);
+}
+
+void reply() {
+  Serial.printf("OK %d %d %d %d %d\n",
+                fans[0].duty, fans[0].rpm, fans[1].duty, fans[1].rpm,
+                (failsafe(fans[0]) || failsafe(fans[1])) ? 1 : 0);
+}
+
+void handleLine(String s) {
+  s.trim();
+  if (s.startsWith("T ")) {
+    int nic = -1, nvme = -1;
+    sscanf(s.c_str() + 2, "%d %d", &nic, &nvme);
+    setTemp(fans[0], nic);
+    setTemp(fans[1], nvme);
+    reply();
+  } else if (s == "?") {
+    reply();
+  } else if (s == "VER?") {
+    Serial.printf("VER %s oled=%d\n", FW_VERSION, OLED_HEIGHT);
+  } else if (s == "I2C?") {                     // bench: scan the bus, (re)start the OLED
+    String r = "I2C";
+    for (uint8_t a = 1; a < 127; a++) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) r += String(" ") + String(a, HEX);
+    }
+    if (r == "I2C") {                           // nothing: try the lines swapped, to diagnose wiring
+      r += " none";
+      Wire.end(); Wire.begin(PIN_SCL, PIN_SDA);
+      for (uint8_t a = 1; a < 127; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) r += String(" swapped:") + String(a, HEX);
+      }
+      Wire.end(); Wire.begin(PIN_SDA, PIN_SCL);
+    }
+    initOled();
+    Serial.printf("%s oled=%s\n", r.c_str(), haveOled ? String(oledAddr, HEX).c_str() : "no");
+  } else if (s == "PINS?") {                    // bench: 1 = a powered module's pull-up holds the line high
+    Wire.end();
+    pinMode(PIN_SDA, INPUT_PULLDOWN); pinMode(PIN_SCL, INPUT_PULLDOWN);
+    delay(5);
+    int sda = digitalRead(PIN_SDA), scl = digitalRead(PIN_SCL);
+    pinMode(PIN_SDA, INPUT_PULLUP); pinMode(PIN_SCL, INPUT_PULLUP);
+    delay(5);
+    int sdaUp = digitalRead(PIN_SDA), sclUp = digitalRead(PIN_SCL);   // 0 here = held low (short to GND)
+    Wire.begin(PIN_SDA, PIN_SCL);
+    initOled();
+    Serial.printf("PINS sda=%d scl=%d pullup: sda=%d scl=%d\n", sda, scl, sdaUp, sclUp);
+  }
+}
+
+// Use the OLED only if it ACKs at 0x3C or 0x3D. Writing to a missing display costs time every second.
+void initOled() {
+  haveOled = false;
+  for (uint8_t a : {0x3C, 0x3D}) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) {
+      oledAddr = a;
+      // periphBegin = false: Wire already runs on our pins; don't let the library begin it again.
+      haveOled = oled.begin(SSD1306_SWITCHCAPVCC, a, true, false);
+      break;
+    }
+  }
+}
+
+void drawFan(const Fan &f, int y) {
+  oled.setTextSize(1);
+  oled.setCursor(0, y);
+  oled.print(f.name);
+  oled.setTextSize(2);
+  oled.setCursor(28, y);                        // "100C" = 48 px, ends at x 76
+  if (f.gotData) oled.printf("%2dC", f.temp);
+  else           oled.print("--");
+  oled.setTextSize(1);
+  oled.setCursor(80, y);
+  oled.printf("%3d%%", f.duty);
+  oled.setCursor(80, y + 8);
+  oled.printf("%4drpm", f.rpm);
+}
+
+// 128x32: one 8 px text line per fan, 21 characters ("NVMe 52C 100% 1820rpm").
+void drawFanLine(const Fan &f, int y) {
+  oled.setCursor(0, y);
+  if (f.gotData) oled.printf("%-4s%3dC %3d%% %4drpm", f.name, f.temp, f.duty, f.rpm);
+  else           oled.printf("%-4s --C %3d%% %4drpm", f.name, f.duty, f.rpm);
+}
+
+void drawOled() {
+  if (!haveOled) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+#if OLED_HEIGHT == 32
+  oled.setTextSize(1);
+  drawFanLine(fans[0], 0);
+  drawFanLine(fans[1], 11);
+  oled.setCursor(0, 24);
+#else
+  drawFan(fans[0], 0);
+  drawFan(fans[1], 22);
+  oled.setTextSize(1);
+  oled.setCursor(0, 56);
+#endif
+  bool f0 = failsafe(fans[0]), f1 = failsafe(fans[1]);
+  if (!fans[0].gotData && !fans[1].gotData) oled.print("NO DATA - FULL SPEED");
+  else if (f0 || f1)                        oled.printf("DATA LOST:%s%s", f0 ? " NIC" : "", f1 ? " NVMe" : "");
+  else {
+    unsigned long last = max(fans[0].lastDataMs, fans[1].lastDataMs);
+    oled.printf("data %lus ago", (millis() - last) / 1000);
+  }
+  oled.display();
+}
+
+void setup() {
+  for (Fan &f : fans) {
+    f.pulses = 0; f.lastPulseUs = 0; f.temp = -1; f.gotData = false;
+    f.lastDataMs = 0; f.rpm = 0;
+    ledcAttach(f.pinPwm, PWM_FREQ, PWM_BITS);
+    applyDuty(f);                               // full speed straight away
+    pinMode(f.pinTach, INPUT_PULLUP);
+  }
+  attachInterrupt(digitalPinToInterrupt(fans[0].pinTach), onTach0, FALLING);
+  attachInterrupt(digitalPinToInterrupt(fans[1].pinTach), onTach1, FALLING);
+
+  Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);                     // never block when no host is reading
+
+  Wire.begin(PIN_SDA, PIN_SCL);
+  initOled();
+  drawOled();
+}
+
+void loop() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (line.length()) handleLine(line);
+      line = "";
+    } else if (line.length() < 32) {
+      line += c;
+    }
+  }
+
+  static unsigned long lastTick = 0;
+  if (millis() - lastTick >= 1000) {
+    lastTick = millis();
+    for (Fan &f : fans) {
+      noInterrupts();
+      uint32_t p = f.pulses;
+      f.pulses = 0;
+      interrupts();
+      f.rpm = p * 60 / PULSES_PER_REV;
+      applyDuty(f);                             // also catches the data timeout
+    }
+    drawOled();
+  }
+}

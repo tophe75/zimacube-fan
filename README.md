@@ -1,0 +1,188 @@
+# zimacube-fan
+
+ESP32-C3 controller for two 40 mm 5 V PWM fans inside a ZimaCube Pro (ZimaOS).
+The C3 is powered by the NAS's USB port and talks to it over USB serial (no Wi-Fi).
+The NAS sends the temperatures once a minute; the C3 runs each fan on its own curve.
+
+| Fan | Model | Cools | Curve |
+|---|---|---|---|
+| 1 | Noctua NF-A4x20 5V PWM | 10G NIC (M.2 module, in a printed duct) | ≤ 50 °C → 30 %, rising to 100 % at 75 °C |
+| 2 | Noctua NF-A4x10 5V PWM | 4 bay NVMe drives | ≤ 45 °C → 30 %, rising to 100 % at 70 °C |
+
+## Install
+
+- **Firmware:** flash it from the browser with the **[web installer](https://tophe75.github.io/zimacube-fan/)**
+  (desktop Chrome or Edge, C3 on a USB-C data cable). Pick the build for your display. The binaries are
+  also on the [Releases](https://github.com/tophe75/zimacube-fan/releases) page (`*.factory.bin`, flash at
+  offset 0, e.g. `esptool.py --chip esp32c3 write_flash 0 zimacube-fan-1.0-oled32.factory.bin`).
+- **NAS side:** the host script and its config file, see [Host side](#host-side).
+
+The firmware has no settings and no network: everything site-specific (the Kuma push URL and token,
+which NIC and drives to read) lives in a config file on the NAS.
+
+## Parts
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | ESP32-C3 SuperMini | any ESP32-C3 board with native USB works; pin positions differ |
+| 1 | Noctua NF-A4x20 **5V** PWM | fan 1, NIC duct (more static pressure) |
+| 1 | Noctua NF-A4x10 **5V** PWM | fan 2, NVMe bay. 12 V fans don't work: USB gives only 5 V |
+| 1 | SSD1306 OLED 128×32, **I2C** (4 pins) | 0.91"; address 0x3C (0x3D is found too). A 0.96" 128×64 works too: use its build |
+| 2 | 1 kΩ resistor | in series in each PWM line |
+| 2 | 10 kΩ resistor | tach pull-ups to 3V3 |
+| 2 | 4-pin fan header (male, 2.54 mm) | to plug the fans in without cutting their leads |
+| 1 | USB-C data cable | to the NAS; carries power and serial |
+
+## Wiring
+
+![Wiring diagram](docs/wiring.svg)
+
+### By C3 pin
+
+| C3 pin | Goes to | Via |
+|---|---|---|
+| **5V** | fan 1 +5V (yellow), fan 2 +5V (yellow) | direct |
+| **GND** | OLED GND, fan 1 GND (black), fan 2 GND (black) | direct |
+| **3V3** | OLED VCC, fan 1 tach pull-up, fan 2 tach pull-up | the pull-ups are 10 kΩ |
+| **GPIO 3** | OLED SDA | direct |
+| **GPIO 4** | OLED SCL | direct |
+| **GPIO 5** | fan 2 PWM (blue) | 1 kΩ in series |
+| **GPIO 6** | fan 1 PWM (blue) | 1 kΩ in series |
+| **GPIO 7** | fan 1 tach (green) | direct, plus 10 kΩ to 3V3 |
+| **GPIO 10** | fan 2 tach (green) | direct, plus 10 kΩ to 3V3 |
+| 0, 1, 2, 8, 9, 20, 21 | not used | leave free: 2, 8 and 9 are boot strapping pins, 8 is the onboard LED, 9 the BOOT button |
+
+5V, GND and 3V3 each have only one pin, so join their two or three wires at that pin (solder them
+together, or use a small terminal strip). Together the two fans draw well under 0.5 A from USB.
+
+### Fan connectors (both fans the same)
+
+The 4-pin PWM connector, in wire order (pin 1 = the black wire; the 3-pin part of the connector
+holds pins 1–3, PWM is the extra 4th pin):
+
+| Pin | Noctua wire | Signal | Fan 1 · NIC | Fan 2 · NVMe |
+|---|---|---|---|---|
+| 1 | black | GND | GND | GND |
+| 2 | yellow | +5 V | 5V | 5V |
+| 3 | green | tach (2 pulses per turn, open collector) | GPIO 7 + 10 kΩ to 3V3 | GPIO 10 + 10 kΩ to 3V3 |
+| 4 | blue | PWM (25 kHz) | 1 kΩ → GPIO 6 | 1 kΩ → GPIO 5 |
+
+- **Tach** is open collector: the fan only pulls it to GND, so the 10 kΩ pull-up to **3V3** sets
+  the high level. Never pull it up to 5V: the C3's pins aren't 5 V tolerant.
+- **PWM:** the fan pulls its PWM input up itself. The 1 kΩ limits the current into the C3 pin.
+  Without a signal (C3 unplugged or resetting) the fan runs at full speed.
+
+### OLED
+
+| OLED pin | C3 pin |
+|---|---|
+| GND | GND |
+| VCC | **3V3** (not 5V) |
+| SCL | GPIO 4 |
+| SDA | GPIO 3 |
+
+Check the module's labels: some print the pins as `VCC GND SCL SDA` instead of `GND VCC SCL SDA`.
+The modules have their own I2C pull-ups, so no resistors are needed. The display is optional: without
+it, the fans work the same.
+
+**Panel size.** Both sizes answer the same on I2C, so the firmware can't tell them apart: there is a
+build per size (web installer: pick the card; PlatformIO: env `c3` = 0.91" 128×32, the default, or
+`c3_oled64` = 0.96" 128×64). A wrong pick only garbles the screen. The 128×32 layout:
+
+```
+NIC  52C  44% 1820rpm
+NVMe 40C  30% 1650rpm
+
+data 12s ago
+```
+
+### Checking the wiring
+
+With the C3 on a PC, open a serial monitor at 115200 (e.g. `pio device monitor`) and type:
+
+(The web installer's **Logs & Console** works too.)
+
+| Command | Answer when it's right | If not |
+|---|---|---|
+| `VER?` | `VER 1.0 oled=32` | `oled=` doesn't match your display = flash the other build |
+| `PINS?` | `PINS sda=1 scl=1 pullup: sda=1 scl=1` | `sda=0` with the pull-down = that line has no OLED pull-up (not connected / no power); `0` with the pull-up = the line is shorted to GND |
+| `I2C?` | `I2C 3c oled=3c` (also restarts the OLED) | `none` = nothing answers; `swapped:3c` = SDA and SCL are swapped; many addresses = SDA is open |
+| `T 40 40`, then `T 99 99` | rpm > 0 on both, clearly higher the second time | rpm stays 0 = check that fan's tach wire, its pull-up and the shared GND |
+| `T 63 30` | NIC fan 66 %, NVMe fan stays 30 % | the other fan speeds up = the fans are on each other's pins |
+
+## Behaviour
+
+- Full speed at power-up until the first valid temperature, and again for a fan whose temperature
+  hasn't arrived for 3 minutes. Never below 30 %.
+- A fan without a PWM signal (C3 unplugged or resetting) also runs at full speed: the fan pulls its
+  PWM input high itself.
+
+## Serial protocol (115200, `\n`-terminated)
+
+| Direction | Line | Meaning |
+|---|---|---|
+| host → C3 | `T <nic> <nvme>` | temperatures in °C; `-1` = unknown (that fan keeps its fail-safe timer running) |
+| host → C3 | `?` | status only |
+| C3 → host | `OK <nic%> <nic_rpm> <nvme%> <nvme_rpm> <failsafe>` | `failsafe` 1 = at least one fan has no fresh temperature |
+| host → C3 | `VER?` | answers `VER <version> oled=<32\|64>` |
+| bench | `I2C?`, `PINS?` | wiring checks, see [Checking the wiring](#checking-the-wiring) |
+
+## Build and flash
+
+PlatformIO, Arduino-ESP32 core **3.3.13** (pioarduino 55.03.313, pinned in `platformio.ini`).
+On Windows the core's libs archive has paths over 260 characters, so use a short core dir
+(or enable long paths):
+
+```powershell
+$env:PLATFORMIO_CORE_DIR = 'C:\pio'
+pio run -t upload                  # 0.91" 128x32 build (env c3)
+pio run -e c3_oled64 -t upload     # 0.96" 128x64 build
+pio device monitor
+```
+
+Arduino IDE also works: board "ESP32C3 Dev Module", USB CDC On Boot = Enabled,
+libraries Adafruit SSD1306 + Adafruit GFX. Set `OLED_HEIGHT` at the top of the sketch (it defaults to 64 there).
+
+**Web installer:** `docs/` is the GitHub Pages site ([ESP Web Tools](https://esphome.github.io/esp-web-tools/)).
+For a new version, copy each env's `.pio/build/<env>/firmware.factory.bin` to
+`docs/firmware/zimacube-fan-<version>-oled32|oled64.factory.bin`, and update the paths and `version` in
+`docs/manifest-oled32.json` / `manifest-oled64.json` and `FW_VERSION` in the sketch.
+
+## Host side
+
+The C3 has no network and no settings: everything site-specific lives on the NAS.
+
+[`host/kuma-nic-temp.sh`](host/kuma-nic-temp.sh) runs as root on the NAS (e.g. `/DATA/kuma-nic-temp.sh`)
+and once a minute:
+
+- reads the NIC temperature and the hottest NVMe drive's Sensor 2 (`temp3_input`; Sensor 1 on
+  Samsung 980s sticks at 83–84 °C),
+- writes `T <nic> <nvme>` to `/dev/serial/by-id/usb-Espressif*` and reads the C3's reply,
+- optionally pushes `NIC 57C 10000Mb eth0, NVMe 38C, fan NIC 49% 2520rpm NVMe 30% 1290rpm` to an
+  Uptime Kuma push monitor (the ping value = NIC °C).
+
+Its settings go in `kuma-nic-temp.conf` next to the script, never in the script itself; start from
+[`host/kuma-nic-temp.conf.example`](host/kuma-nic-temp.conf.example). The Kuma push URL contains a
+secret token, so the file must be root-owned with mode 600 (the script refuses one that others can write).
+Without a config file it runs with defaults: fan control only, no Kuma push.
+
+| Setting | Default | |
+|---|---|---|
+| `KUMA_URL` | empty = no push | the monitor's Push URL up to the `?` |
+| `NIC_MAC` | first interface with a temperature sensor | set it if there are several |
+| `NVME_PCI` | all NVMe drives | PCI device of the bay switch, to leave a boot drive out |
+| `DOWN_AT` | 95 | Kuma "down" at this NIC °C |
+| `INTERVAL` | 60 | seconds; the C3 goes to full speed after 180 s without data |
+
+Install:
+
+```sh
+cp kuma-nic-temp.sh kuma-nic-temp.conf.example /DATA/
+cd /DATA && cp kuma-nic-temp.conf.example kuma-nic-temp.conf
+chown root:root kuma-nic-temp.* && chmod 700 kuma-nic-temp.sh && chmod 600 kuma-nic-temp.conf
+# edit kuma-nic-temp.conf, then run it as a service, e.g.:
+systemd-run --unit=kuma-nic-temp --collect /DATA/kuma-nic-temp.sh
+```
+
+The `trap "" HUP` at the top matters: the C3's port becomes the service's controlling terminal, so
+a C3 reset or re-plug would otherwise kill it with SIGHUP.
