@@ -1,11 +1,11 @@
 {
   "name": "zimacube-fan (0.91\" 128x32 OLED)",
-  "version": "1.0",
+  "version": "1.1",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-C3",
-      "parts": [{ "path": "firmware/zimacube-fan-1.0-oled32.factory.bin", "offset": 0 }]
+      "parts": [{ "path": "firmware/zimacube-fan-1.1-oled32.factory.bin", "offset": 0 }]
     }
   ]
 }
