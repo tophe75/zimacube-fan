@@ -1,6 +1,5 @@
 // zimacube-fan: ESP32-C3 controller for two 40 mm fans inside a ZimaCube Pro NAS.
-//   Fan 1 "NIC":  Noctua NF-A4x20 5V PWM in the printed duct over the 10G NIC module
-//                 (the thicker fan has more static pressure, which the duct needs).
+//   Fan 1 "NIC":  Noctua NF-A4x20 5V PWM blowing straight onto the 10G NIC module's heatsink.
 //   Fan 2 "NVMe": Noctua NF-A4x10 5V PWM blowing over the 4 bay NVMe drives.
 //   Swap them by swapping the plugs; each fan follows its own temperature.
 //
@@ -25,6 +24,12 @@
 //   host -> "T <nic> <nvme>"   temperatures in degrees C; -1 = unknown
 //   host -> "?"                status only
 //   host -> "VER?"             "VER <firmware version> oled=<32|64>"
+//   host -> "C <fan> <tLow> <tHigh> <dutyMin>"   set a fan's curve (fan 1 = NIC, 2 = NVMe):
+//                              dutyMin % up to tLow C, rising to 100 % at tHigh C. Answers
+//                              "CURVE <fan> <tLow> <tHigh> <dutyMin>" or "ERR <reason>".
+//                              RAM only: after a reset the built-in curves apply again, so
+//                              the host script sends its curves with every reading.
+//   host -> "C?"               "CURVE 1 <tLow> <tHigh> <dutyMin> 2 <tLow> <tHigh> <dutyMin>"
 //   host -> "I2C?"             bench: "I2C <addrs hex> oled=<addr|no>", re-inits the OLED
 //                              (if empty, also scans with SDA/SCL swapped: "swapped:<addr>")
 //   host -> "PINS?"            bench: "PINS sda=<0|1> scl=<0|1>" with internal pull-downs;
@@ -33,13 +38,13 @@
 //   ESP  -> "OK <nic%> <nic_rpm> <nvme%> <nvme_rpm> <failsafe 0|1>"
 //
 // Safety: each fan runs at full speed at power-up until its first valid temperature,
-// and again if none has arrived for DATA_TIMEOUT_MS. No fan goes below its minimum.
+// and again if none has arrived for DATA_TIMEOUT_MS. No fan goes below its curve's minimum.
 
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-#define FW_VERSION "1.0"
+#define FW_VERSION "1.1"
 
 const int PIN_SDA = 3;
 const int PIN_SCL = 4;
@@ -63,7 +68,8 @@ struct Fan {
   int rpm;
 };
 
-// Curves: the NIC throttles/flaps in the 80s; the Samsung 980s throttle around 80 C.
+// Built-in curves (the host can replace them with "C"): the NIC throttles/flaps in the 80s;
+// the Samsung 980s throttle around 80 C.
 Fan fans[2] = {
   {"NIC",  6, 7,  50, 75, 30},
   {"NVMe", 5, 10, 45, 70, 30},
@@ -130,6 +136,23 @@ void handleLine(String s) {
     reply();
   } else if (s == "?") {
     reply();
+  } else if (s == "C?") {
+    Serial.printf("CURVE 1 %d %d %d 2 %d %d %d\n", fans[0].tLow, fans[0].tHigh, fans[0].dutyMin,
+                  fans[1].tLow, fans[1].tHigh, fans[1].dutyMin);
+  } else if (s.startsWith("C ")) {
+    int n = 0, lo = 0, hi = 0, dmin = 0;
+    if (sscanf(s.c_str() + 2, "%d %d %d %d", &n, &lo, &hi, &dmin) != 4) {
+      Serial.println("ERR usage: C <fan 1|2> <tLow> <tHigh> <dutyMin>");
+    } else if (n < 1 || n > 2) {
+      Serial.println("ERR fan must be 1 (NIC) or 2 (NVMe)");
+    } else if (lo < 1 || hi > 125 || lo >= hi || dmin < 0 || dmin > 100) {
+      Serial.println("ERR need 1 <= tLow < tHigh <= 125, 0 <= dutyMin <= 100");
+    } else {
+      Fan &f = fans[n - 1];
+      f.tLow = lo; f.tHigh = hi; f.dutyMin = dmin;
+      applyDuty(f);
+      Serial.printf("CURVE %d %d %d %d\n", n, lo, hi, dmin);
+    }
   } else if (s == "VER?") {
     Serial.printf("VER %s oled=%d\n", FW_VERSION, OLED_HEIGHT);
   } else if (s == "I2C?") {                     // bench: scan the bus, (re)start the OLED

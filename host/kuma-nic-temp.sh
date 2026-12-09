@@ -15,6 +15,8 @@ NVME_PCI=""                                  # only NVMe drives under this PCI d
 FAN_GLOB='/dev/serial/by-id/usb-Espressif_*'
 DOWN_AT=95                                   # Kuma status "down" at this NIC temperature
 INTERVAL=60
+NIC_CURVE=""                                 # "<tLow> <tHigh> <dutyMin>"; empty = the firmware's built-in curve
+NVME_CURVE=""
 
 CONF=${CONF:-${0%.sh}.conf}
 if [ -f "$CONF" ]; then
@@ -27,6 +29,7 @@ fi
 
 FAN=""                                       # by-id path of the port held open on fd 3
 FANREPLY=""
+CURVE_WARNED=""
 
 # Interface names can swap between boots, so find the NIC by MAC, or by its temperature sensor.
 nic_if() {
@@ -67,18 +70,40 @@ fan_open() {
   fan_close; return 1
 }
 
+# Curve lines sent ahead of every reading. The C3 keeps curves in RAM only, so sending them each
+# time also covers a C3 reset that didn't drop the USB port.
+curves() {
+  [ -n "$NIC_CURVE" ] && printf 'C 1 %s\n' "$NIC_CURVE"
+  [ -n "$NVME_CURVE" ] && printf 'C 2 %s\n' "$NVME_CURVE"
+}
+
+# Warn once (to the journal) about a curve the C3 rejected or didn't understand (firmware < 1.1).
+curve_warn() {
+  [ -n "$CURVE_WARNED" ] && return
+  CURVE_WARNED=1
+  echo "fan curve not applied: $1" >&2
+}
+
 # Sets FANREPLY to "OK <nic%> <nic_rpm> <nvme%> <nvme_rpm> <failsafe>" or "".
 # Not called in $(...): a subshell would lose the open fd.
 fan_send() {
-  local try r
+  local try r c want
   FANREPLY=""
+  c=$(curves); want=0; [ -n "$c" ] && want=$(printf '%s\n' "$c" | wc -l)
   for try in 1 2; do
     if [ -z "$FAN" ] || [ ! -e "$FAN" ]; then fan_close; fan_open || return 1; fi
     while read -r -t 0.05 -u 3 r 2>/dev/null; do :; done     # drop stale input
-    if printf 'T %s %s\n' "$1" "$2" >&3 2>/dev/null; then
+    if printf '%s%sT %s %s\n' "$c" "${c:+$'\n'}" "$1" "$2" >&3 2>/dev/null; then
+      local got=0
       while read -r -t 3 -u 3 r 2>/dev/null; do
         r=${r%$'\r'}
-        case $r in OK\ *) FANREPLY=$r; return 0 ;; esac
+        case $r in
+          CURVE\ *) got=$((got + 1)) ;;
+          ERR\ *)   curve_warn "$r" ;;
+          OK\ *)    FANREPLY=$r
+                    [ "$got" -lt "$want" ] && curve_warn "no CURVE reply (firmware older than 1.1?)"
+                    return 0 ;;
+        esac
       done
     fi
     fan_close                                # re-plugged or reset C3: reopen once and retry

@@ -13,5 +13,11 @@
 # Empty = all NVMe drives that have a Sensor 2. Find it with: readlink -f /sys/class/hwmon/hwmon*
 #NVME_PCI='0000:00:06.0'
 
-#DOWN_AT=95          # Kuma status "down" at this NIC temperature
+# Fan curves (firmware 1.1+): "<tLow> <tHigh> <dutyMin>" = dutyMin % up to tLow C, rising in a
+# straight line to 100 % at tHigh C. Empty = the firmware's built-in curve (NIC '50 75 30', NVMe '45 70 30').
+# Sent with every reading, so a change takes effect when the script is restarted.
+#NIC_CURVE='45 65 30'
+#NVME_CURVE='45 70 30'
+
+#DOWN_AT=95         # Kuma status "down" at this NIC temperature
 #INTERVAL=60         # seconds between readings (the C3 goes to full speed after 180 s without data)
