@@ -64,7 +64,7 @@ else
   SIZE=${2:-}
   if [ -z "$SIZE" ]; then
     case $before in *oled=32*) SIZE=oled32 ;; *oled=64*) SIZE=oled64 ;;
-      *) die "can't tell the display size from the C3: give oled32 or oled64" ;; esac
+      *) die "the C3 did not answer VER? (firmware from before 1.0), so give the size: oled32 or oled64" ;; esac
   fi
   case $SIZE in oled32|oled64) ;; *) die "size must be oled32 or oled64" ;; esac
   DIR=$(mktemp -d /tmp/zimacube-fan.XXXXXX)
