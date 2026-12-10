@@ -16,7 +16,7 @@ The curves can be changed in the NAS's config file (firmware 1.1+), see [Host si
 - **Firmware:** flash it from the browser with the **[web installer](https://tophe75.github.io/zimacube-fan/)**
   (desktop Chrome or Edge, C3 on a USB-C data cable). Pick the build for your display. The binaries are
   also on the [Releases](https://github.com/tophe75/zimacube-fan/releases) page (`*.factory.bin`, flash at
-  offset 0, e.g. `esptool.py --chip esp32c3 write_flash 0 zimacube-fan-1.1-oled32.factory.bin`).
+  offset 0, e.g. `esptool.py --chip esp32c3 write_flash 0 zimacube-fan-1.2-oled32.factory.bin`).
   To update a C3 that's already in the NAS, see [Updating the firmware in the NAS](#updating-the-firmware-in-the-nas).
 - **NAS side:** the host script and its config file, see [Host side](#host-side).
 
@@ -107,7 +107,7 @@ With the C3 on a PC, open a serial monitor at 115200 (e.g. `pio device monitor`)
 
 | Command | Answer when it's right | If not |
 |---|---|---|
-| `VER?` | `VER 1.1 oled=32` | `oled=` doesn't match your display = flash the other build |
+| `VER?` | `VER 1.2 oled=32` | `oled=` doesn't match your display = flash the other build |
 | `PINS?` | `PINS sda=1 scl=1 pullup: sda=1 scl=1` | `sda=0` with the pull-down = that line has no OLED pull-up (not connected / no power); `0` with the pull-up = the line is shorted to GND |
 | `I2C?` | `I2C 3c oled=3c` (also restarts the OLED) | `none` = nothing answers; `swapped:3c` = SDA and SCL are swapped; many addresses = SDA is open |
 | `T 40 40`, then `T 99 99` | rpm > 0 on both, clearly higher the second time | rpm stays 0 = check that fan's tach wire, its pull-up and the shared GND |
@@ -116,9 +116,29 @@ With the C3 on a PC, open a serial monitor at 115200 (e.g. `pio device monitor`)
 ## Behaviour
 
 - Full speed at power-up until the first valid temperature, and again for a fan whose temperature
-  hasn't arrived for 3 minutes. Never below 30 %.
+  hasn't arrived for 3 minutes. Never below the curve's minimum.
 - A fan without a PWM signal (C3 unplugged or resetting) also runs at full speed: the fan pulls its
   PWM input high itself.
+
+### Fan curves
+
+A curve is four numbers, `<tLow> <tHigh> <dutyMin> <band>`, e.g. `45 65 30 2`:
+
+| | Example | Meaning |
+|---|---|---|
+| `tLow` | 45 | up to this °C the fan stays at `dutyMin` |
+| `tHigh` | 65 | at this °C and above the fan runs at 100 % |
+| `dutyMin` | 30 | the lowest speed, in % |
+| `band` | 2 | dead band in °C (firmware 1.2+, default 2; 0 = off) |
+
+In between the speed rises in a straight line: `duty = dutyMin + (t − tLow) × (100 − dutyMin) / (tHigh − tLow)`,
+here 3.5 % per °C. Steeper (lower `tHigh`) settles cooler but louder; flatter settles warmer and quieter.
+
+**Dead band.** The sensors report whole degrees, so a temperature sitting on a boundary flips between two
+values and the fan would follow every flip (more air cools it a degree, less air warms it again). With a
+band, the fan speeds up as soon as the temperature rises, but slows down only once it has fallen `band` °C
+below the reading that set its speed. With `band` 2, a 52 ↔ 53 °C wobble keeps the fan at its 53 °C speed;
+at 51 °C it steps down to the 52 °C speed. The cost: the fan can run one step faster than strictly needed.
 
 ## Serial protocol (115200, `\n`-terminated)
 
@@ -128,8 +148,8 @@ With the C3 on a PC, open a serial monitor at 115200 (e.g. `pio device monitor`)
 | host → C3 | `?` | status only |
 | C3 → host | `OK <nic%> <nic_rpm> <nvme%> <nvme_rpm> <failsafe>` | `failsafe` 1 = at least one fan has no fresh temperature |
 | host → C3 | `VER?` | answers `VER <version> oled=<32\|64>` |
-| host → C3 | `C <fan> <tLow> <tHigh> <dutyMin>` | 1.1+: set fan 1 (NIC) or 2 (NVMe)'s curve; answers `CURVE …` or `ERR …`. RAM only: a reset brings back the built-in curve |
-| host → C3 | `C?` | 1.1+: answers `CURVE 1 <tLow> <tHigh> <dutyMin> 2 <tLow> <tHigh> <dutyMin>` |
+| host → C3 | `C <fan> <tLow> <tHigh> <dutyMin> [<band>]` | 1.1+: set fan 1 (NIC) or 2 (NVMe)'s curve (`band` 1.2+, default 2); answers `CURVE …` or `ERR …`. RAM only: a reset brings back the built-in curve |
+| host → C3 | `C?` | 1.1+: answers `CURVE 1 <tLow> <tHigh> <dutyMin> <band> 2 …` (`<band>` 1.2+) |
 | bench | `I2C?`, `PINS?` | wiring checks, see [Checking the wiring](#checking-the-wiring) |
 
 ## Build and flash
@@ -178,8 +198,8 @@ Without a config file it runs with defaults: fan control only, no Kuma push.
 | `NVME_PCI` | all NVMe drives | PCI device of the bay switch, to leave a boot drive out |
 | `DOWN_AT` | 95 | Kuma "down" at this NIC °C |
 | `INTERVAL` | 60 | seconds; the C3 goes to full speed after 180 s without data |
-| `NIC_CURVE` | empty = built-in `50 75 30` | `<tLow> <tHigh> <dutyMin>`: dutyMin % up to tLow °C, rising to 100 % at tHigh °C (firmware 1.1+) |
-| `NVME_CURVE` | empty = built-in `45 70 30` | the same for the NVMe fan |
+| `NIC_CURVE` | empty = built-in `50 75 30 2` | `<tLow> <tHigh> <dutyMin> [<band>]`, see [Fan curves](#fan-curves) (firmware 1.1+; `band` 1.2+) |
+| `NVME_CURVE` | empty = built-in `45 70 30 2` | the same for the NVMe fan |
 
 The curves are sent along with every reading, so a change applies after a restart of the script, and a
 C3 reset can't leave it on the built-in curve for more than a minute. If the C3 rejects a curve or doesn't
@@ -204,9 +224,9 @@ The C3 can be flashed where it is, over the same USB cable: its native USB port 
 bootloader on command, no button needed. [`host/flash.sh`](host/flash.sh) (as root) does it all:
 
 ```sh
-/DATA/flash.sh 1.1          # download v1.1 from Releases; display size taken from the C3's VER? answer
-/DATA/flash.sh 1.1 oled64   # or name the build
-/DATA/flash.sh ./zimacube-fan-1.1-oled32.factory.bin   # or flash a local file
+/DATA/flash.sh 1.2          # download v1.2 from Releases; display size taken from the C3's VER? answer
+/DATA/flash.sh 1.2 oled64   # or name the build
+/DATA/flash.sh ./zimacube-fan-1.2-oled32.factory.bin   # or flash a local file
 ```
 
 It stops the `kuma-nic-temp` service (it holds the port), flashes, checks `VER?` and starts the service

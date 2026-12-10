@@ -24,12 +24,15 @@
 //   host -> "T <nic> <nvme>"   temperatures in degrees C; -1 = unknown
 //   host -> "?"                status only
 //   host -> "VER?"             "VER <firmware version> oled=<32|64>"
-//   host -> "C <fan> <tLow> <tHigh> <dutyMin>"   set a fan's curve (fan 1 = NIC, 2 = NVMe):
-//                              dutyMin % up to tLow C, rising to 100 % at tHigh C. Answers
-//                              "CURVE <fan> <tLow> <tHigh> <dutyMin>" or "ERR <reason>".
+//   host -> "C <fan> <tLow> <tHigh> <dutyMin> [<band>]"   set a fan's curve (fan 1 = NIC, 2 = NVMe):
+//                              dutyMin % up to tLow C, rising to 100 % at tHigh C. band = dead band
+//                              in C (default DEFAULT_BAND, 0 or 1 = off): the fan speeds up as soon as
+//                              the temperature rises, but slows down only once it has fallen band C
+//                              below the reading that set its speed, so a 1 C wobble keeps it steady.
+//                              Answers "CURVE <fan> <tLow> <tHigh> <dutyMin> <band>" or "ERR <reason>".
 //                              RAM only: after a reset the built-in curves apply again, so
 //                              the host script sends its curves with every reading.
-//   host -> "C?"               "CURVE 1 <tLow> <tHigh> <dutyMin> 2 <tLow> <tHigh> <dutyMin>"
+//   host -> "C?"               "CURVE 1 <tLow> <tHigh> <dutyMin> <band> 2 <tLow> <tHigh> <dutyMin> <band>"
 //   host -> "I2C?"             bench: "I2C <addrs hex> oled=<addr|no>", re-inits the OLED
 //                              (if empty, also scans with SDA/SCL swapped: "swapped:<addr>")
 //   host -> "PINS?"            bench: "PINS sda=<0|1> scl=<0|1>" with internal pull-downs;
@@ -44,7 +47,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-#define FW_VERSION "1.1"
+#define FW_VERSION "1.2"
 
 const int PIN_SDA = 3;
 const int PIN_SCL = 4;
@@ -52,16 +55,19 @@ const unsigned long DATA_TIMEOUT_MS = 180000UL;   // 3 min without data -> full 
 const int PULSES_PER_REV = 2;
 const uint32_t PWM_FREQ = 25000;                   // Intel 4-pin spec
 const uint8_t  PWM_BITS = 8;
+const int DEFAULT_BAND = 2;                        // dead band in C, see "C" above
 
 struct Fan {
   const char *name;
   int pinPwm, pinTach;
   int tLow, tHigh;          // curve: tLow -> dutyMin, tHigh -> 100 %
   int dutyMin;
+  int band;                 // dead band in C; <= 1 = off
   // state
   volatile uint32_t pulses;
   volatile uint32_t lastPulseUs;
-  int temp;
+  int temp;                 // last reading (shown on the OLED)
+  int tCurve;               // temperature the curve uses: temp held by the dead band
   bool gotData;
   unsigned long lastDataMs;
   int duty;
@@ -71,8 +77,8 @@ struct Fan {
 // Built-in curves (the host can replace them with "C"): the NIC throttles/flaps in the 80s;
 // the Samsung 980s throttle around 80 C.
 Fan fans[2] = {
-  {"NIC",  6, 7,  50, 75, 30},
-  {"NVMe", 5, 10, 45, 70, 30},
+  {"NIC",  6, 7,  50, 75, 30, DEFAULT_BAND},
+  {"NVMe", 5, 10, 45, 70, 30, DEFAULT_BAND},
 };
 
 #ifndef OLED_HEIGHT
@@ -101,9 +107,9 @@ bool failsafe(const Fan &f) {
 }
 
 int curve(const Fan &f) {
-  if (f.temp <= f.tLow)  return f.dutyMin;
-  if (f.temp >= f.tHigh) return 100;
-  return f.dutyMin + (f.temp - f.tLow) * (100 - f.dutyMin) / (f.tHigh - f.tLow);
+  if (f.tCurve <= f.tLow)  return f.dutyMin;
+  if (f.tCurve >= f.tHigh) return 100;
+  return f.dutyMin + (f.tCurve - f.tLow) * (100 - f.dutyMin) / (f.tHigh - f.tLow);
 }
 
 void applyDuty(Fan &f) {
@@ -113,6 +119,11 @@ void applyDuty(Fan &f) {
 
 void setTemp(Fan &f, int t) {
   if (t > 0 && t < 150) {
+    // Dead band: keep tCurve within [t, t + band - 1]. Rising follows at once; falling only
+    // moves it once t is band C below. Fresh start (or back from the fail-safe): tCurve = t.
+    int top = t + (f.band > 1 ? f.band - 1 : 0);
+    if (failsafe(f) || f.tCurve < t) f.tCurve = t;
+    else if (f.tCurve > top)         f.tCurve = top;
     f.temp = t;
     f.gotData = true;
     f.lastDataMs = millis();
@@ -137,21 +148,23 @@ void handleLine(String s) {
   } else if (s == "?") {
     reply();
   } else if (s == "C?") {
-    Serial.printf("CURVE 1 %d %d %d 2 %d %d %d\n", fans[0].tLow, fans[0].tHigh, fans[0].dutyMin,
-                  fans[1].tLow, fans[1].tHigh, fans[1].dutyMin);
+    Serial.printf("CURVE 1 %d %d %d %d 2 %d %d %d %d\n",
+                  fans[0].tLow, fans[0].tHigh, fans[0].dutyMin, fans[0].band,
+                  fans[1].tLow, fans[1].tHigh, fans[1].dutyMin, fans[1].band);
   } else if (s.startsWith("C ")) {
-    int n = 0, lo = 0, hi = 0, dmin = 0;
-    if (sscanf(s.c_str() + 2, "%d %d %d %d", &n, &lo, &hi, &dmin) != 4) {
-      Serial.println("ERR usage: C <fan 1|2> <tLow> <tHigh> <dutyMin>");
+    int n = 0, lo = 0, hi = 0, dmin = 0, band = DEFAULT_BAND;
+    if (sscanf(s.c_str() + 2, "%d %d %d %d %d", &n, &lo, &hi, &dmin, &band) < 4) {
+      Serial.println("ERR usage: C <fan 1|2> <tLow> <tHigh> <dutyMin> [<band>]");
     } else if (n < 1 || n > 2) {
       Serial.println("ERR fan must be 1 (NIC) or 2 (NVMe)");
-    } else if (lo < 1 || hi > 125 || lo >= hi || dmin < 0 || dmin > 100) {
-      Serial.println("ERR need 1 <= tLow < tHigh <= 125, 0 <= dutyMin <= 100");
+    } else if (lo < 1 || hi > 125 || lo >= hi || dmin < 0 || dmin > 100 || band < 0 || band > 10) {
+      Serial.println("ERR need 1 <= tLow < tHigh <= 125, 0 <= dutyMin <= 100, 0 <= band <= 10");
     } else {
       Fan &f = fans[n - 1];
       f.tLow = lo; f.tHigh = hi; f.dutyMin = dmin;
+      if (band != f.band) { f.band = band; f.tCurve = f.temp; }   // restart the band from the reading
       applyDuty(f);
-      Serial.printf("CURVE %d %d %d %d\n", n, lo, hi, dmin);
+      Serial.printf("CURVE %d %d %d %d %d\n", n, lo, hi, dmin, band);
     }
   } else if (s == "VER?") {
     Serial.printf("VER %s oled=%d\n", FW_VERSION, OLED_HEIGHT);
@@ -249,7 +262,7 @@ void drawOled() {
 
 void setup() {
   for (Fan &f : fans) {
-    f.pulses = 0; f.lastPulseUs = 0; f.temp = -1; f.gotData = false;
+    f.pulses = 0; f.lastPulseUs = 0; f.temp = -1; f.tCurve = -1; f.gotData = false;
     f.lastDataMs = 0; f.rpm = 0;
     ledcAttach(f.pinPwm, PWM_FREQ, PWM_BITS);
     applyDuty(f);                               // full speed straight away
