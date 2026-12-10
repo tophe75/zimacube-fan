@@ -191,8 +191,10 @@ For a new version, copy each env's `.pio/build/<env>/firmware.factory.bin` to
 
 ## Host side
 
-The installer puts everything in `/DATA/zimacube-fan/` (`/DATA` is the data disk on ZimaOS; files outside
-it may not survive updates, `/etc` does).
+The installer puts the scripts and the config in `/DATA/zimacube-fan/` and the service unit in
+`/etc/systemd/system/`. On ZimaOS those are the places that survive OS updates: `/DATA` is the data disk,
+and `/etc` is kept across updates (tested with ZimaOS 1.8.0 → 1.8.1). The rest of the system comes from
+the OS image and may be replaced by an update, so don't move the scripts to e.g. `/usr/local` or `/opt`.
 
 [`host/zimacube-fan.sh`](host/zimacube-fan.sh) runs as root, as the service `zimacube-fan`
 ([`host/zimacube-fan.service`](host/zimacube-fan.service)), and once a minute:
@@ -261,7 +263,8 @@ just run it again: the C3's ROM bootloader can't be overwritten.
 
 ### Manual install
 
-Without the installer: copy the files from `host/` to a folder on a disk that survives updates, then
+Without the installer: copy the files from `host/` to `/DATA/zimacube-fan/` (or another folder under `/DATA`,
+see [Host side](#host-side)), then
 
 ```sh
 cd /DATA/zimacube-fan && cp zimacube-fan.conf.example zimacube-fan.conf
