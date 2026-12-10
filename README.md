@@ -208,15 +208,32 @@ know the command (firmware 1.0), the script logs it once to the journal (`journa
 Install:
 
 ```sh
-cp kuma-nic-temp.sh kuma-nic-temp.conf.example flash.sh /DATA/
+cp kuma-nic-temp.sh kuma-nic-temp.conf.example flash.sh fan-view.sh /DATA/
 cd /DATA && cp kuma-nic-temp.conf.example kuma-nic-temp.conf
-chown root:root kuma-nic-temp.* flash.sh && chmod 700 kuma-nic-temp.sh flash.sh && chmod 600 kuma-nic-temp.conf
+chown root:root kuma-nic-temp.* flash.sh fan-view.sh && chmod 700 kuma-nic-temp.sh flash.sh fan-view.sh && chmod 600 kuma-nic-temp.conf
 # edit kuma-nic-temp.conf, then run it as a service, e.g.:
 systemd-run --unit=kuma-nic-temp --collect /DATA/kuma-nic-temp.sh
 ```
 
 The `trap "" HUP` at the top matters: the C3's port becomes the service's controlling terminal, so
 a C3 reset or re-plug would otherwise kill it with SIGHUP.
+
+### Watching the C3 from the NAS
+
+[`host/fan-view.sh`](host/fan-view.sh) (as root, next to `kuma-nic-temp.sh`) shows what the OLED shows,
+refreshed every 5 s, plus the curves the C3 is using. Handy when the NAS is closed up:
+
+```
+NIC   53C  58% 3060rpm
+NVMe  39C  30% 1350rpm
+data ok
+CURVE 1 45 65 30 2 2 45 70 30 2   08:41:05
+```
+
+The temperatures are the NAS's current readings; the fan % comes from the reading the script sent up to
+a minute ago, with the dead band applied, so `52C 58%` is normal. The rpm moves in 30 rpm steps (2 tach
+pulses per turn, counted over 1 s). It shares the port with the running script; a collision only costs
+one retry there or one `--` refresh here.
 
 ### Updating the firmware in the NAS
 
