@@ -1,11 +1,11 @@
 #!/bin/bash
-# zimacube-fan host script (run as root on the NAS, e.g. /DATA/kuma-nic-temp.sh). Once a minute it:
+# zimacube-fan host script (run as root on the NAS, e.g. /DATA/zimacube-fan/zimacube-fan.sh). Once a minute it:
 #  - reads the NIC temperature and the hottest NVMe drive (Sensor 2),
 #  - sends "T <nic> <nvme>" to the zimacube-fan ESP32-C3 on USB serial and reads its reply,
 #  - optionally pushes both to Uptime Kuma (ping = NIC degrees C, status down at DOWN_AT).
 # Site settings (the Kuma push URL with its token, etc.) live in a config file, never in this script:
-# by default the script's own path with .conf instead of .sh (kuma-nic-temp.conf), or $CONF.
-# See kuma-nic-temp.conf.example. The config is sourced as bash by root: keep it root-owned, mode 600.
+# by default the script's own path with .conf instead of .sh (zimacube-fan.conf), or $CONF.
+# See zimacube-fan.conf.example. The config is sourced as bash by root: keep it root-owned, mode 600.
 trap "" HUP   # the C3 port becomes our controlling tty: an unplug/reset sends SIGHUP
 
 # ---- defaults (override in the config file) ----

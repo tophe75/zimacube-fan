@@ -47,7 +47,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-#define FW_VERSION "1.2"
+#define FW_VERSION "1.3"
 
 const int PIN_SDA = 3;
 const int PIN_SCL = 4;
@@ -77,7 +77,7 @@ struct Fan {
 // Built-in curves (the host can replace them with "C"): the NIC throttles/flaps in the 80s;
 // the Samsung 980s throttle around 80 C.
 Fan fans[2] = {
-  {"NIC",  6, 7,  50, 75, 30, DEFAULT_BAND},
+  {"NIC",  6, 7,  45, 65, 30, DEFAULT_BAND},
   {"NVMe", 5, 10, 45, 70, 30, DEFAULT_BAND},
 };
 

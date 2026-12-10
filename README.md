@@ -4,24 +4,40 @@ ESP32-C3 controller for two 40 mm 5 V PWM fans inside a ZimaCube Pro (ZimaOS).
 The C3 is powered by the NAS's USB port and talks to it over USB serial (no Wi-Fi).
 The NAS sends the temperatures once a minute; the C3 runs each fan on its own curve.
 
-| Fan | Model | Cools | Built-in curve |
+| Fan | Model | Cools | Default curve |
 |---|---|---|---|
-| 1 | Noctua NF-A4x20 5V PWM | 10G NIC (M.2 module), blowing straight onto its heatsink | ≤ 50 °C → 30 %, rising to 100 % at 75 °C |
+| 1 | Noctua NF-A4x20 5V PWM | 10G NIC (M.2 module), blowing straight onto its heatsink | ≤ 45 °C → 30 %, rising to 100 % at 65 °C |
 | 2 | Noctua NF-A4x10 5V PWM | 4 bay NVMe drives | ≤ 45 °C → 30 %, rising to 100 % at 70 °C |
 
-The curves can be changed in the NAS's config file (firmware 1.1+), see [Host side](#host-side).
+Both with a 2 °C dead band. The curves can be changed in a config file on the NAS, see [Fan curves](#fan-curves).
 
 ## Install
 
-- **Firmware:** flash it from the browser with the **[web installer](https://tophe75.github.io/zimacube-fan/)**
-  (desktop Chrome or Edge, C3 on a USB-C data cable). Pick the build for your display. The binaries are
-  also on the [Releases](https://github.com/tophe75/zimacube-fan/releases) page (`*.factory.bin`, flash at
-  offset 0, e.g. `esptool.py --chip esp32c3 write_flash 0 zimacube-fan-1.2-oled32.factory.bin`).
-  To update a C3 that's already in the NAS, see [Updating the firmware in the NAS](#updating-the-firmware-in-the-nas).
-- **NAS side:** the host script and its config file, see [Host side](#host-side).
+With the C3 built (see [Parts](#parts) and [Wiring](#wiring)) and plugged into a USB port of the NAS,
+run this on the NAS (SSH, as a user that can sudo):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tophe75/zimacube-fan/main/install.sh | sudo bash
+```
+
+It:
+
+1. installs the host script, its config, `fan-view.sh`, `flash.sh` and `uninstall.sh` to `/DATA/zimacube-fan/`,
+2. creates the config with the default curves and asks for an optional Uptime Kuma push URL,
+3. flashes the C3 with the latest firmware unless it already runs it (a blank C3 too: it asks which display),
+4. runs the script as the systemd service `zimacube-fan`, which starts at boot and survives ZimaOS updates,
+5. shows the C3's first answer.
+
+Run the same command again to update; your config is kept. Remove it with
+`sudo /DATA/zimacube-fan/uninstall.sh` (`--purge` also deletes the folder). Options: see the top of
+[`install.sh`](install.sh) (e.g. `| sudo ZCF_NO_FLASH=1 bash`).
+
+**Other ways to flash:** the **[web installer](https://tophe75.github.io/zimacube-fan/)** (desktop Chrome
+or Edge, C3 on a PC), or the `*.factory.bin` files from [Releases](https://github.com/tophe75/zimacube-fan/releases)
+at offset 0 (`esptool.py --chip esp32c3 write_flash 0 zimacube-fan-<version>-oled32.factory.bin`).
 
 The firmware has no settings and no network: everything site-specific (the Kuma push URL and token,
-which NIC and drives to read) lives in a config file on the NAS.
+which NIC and drives to read, the curves) lives in the config file on the NAS.
 
 ## Parts
 
@@ -107,11 +123,11 @@ With the C3 on a PC, open a serial monitor at 115200 (e.g. `pio device monitor`)
 
 | Command | Answer when it's right | If not |
 |---|---|---|
-| `VER?` | `VER 1.2 oled=32` | `oled=` doesn't match your display = flash the other build |
+| `VER?` | `VER 1.3 oled=32` | `oled=` doesn't match your display = flash the other build |
 | `PINS?` | `PINS sda=1 scl=1 pullup: sda=1 scl=1` | `sda=0` with the pull-down = that line has no OLED pull-up (not connected / no power); `0` with the pull-up = the line is shorted to GND |
 | `I2C?` | `I2C 3c oled=3c` (also restarts the OLED) | `none` = nothing answers; `swapped:3c` = SDA and SCL are swapped; many addresses = SDA is open |
 | `T 40 40`, then `T 99 99` | rpm > 0 on both, clearly higher the second time | rpm stays 0 = check that fan's tach wire, its pull-up and the shared GND |
-| `T 63 30` | NIC fan 66 %, NVMe fan stays 30 % | the other fan speeds up = the fans are on each other's pins |
+| `T 63 30` | NIC fan 93 % (66 % before 1.3), NVMe fan stays 30 % | the other fan speeds up = the fans are on each other's pins |
 
 ## Behaviour
 
@@ -175,21 +191,22 @@ For a new version, copy each env's `.pio/build/<env>/firmware.factory.bin` to
 
 ## Host side
 
-The C3 has no network and no settings: everything site-specific lives on the NAS.
+The installer puts everything in `/DATA/zimacube-fan/` (`/DATA` is the data disk on ZimaOS; files outside
+it may not survive updates, `/etc` does).
 
-[`host/kuma-nic-temp.sh`](host/kuma-nic-temp.sh) runs as root on the NAS (e.g. `/DATA/kuma-nic-temp.sh`)
-and once a minute:
+[`host/zimacube-fan.sh`](host/zimacube-fan.sh) runs as root, as the service `zimacube-fan`
+([`host/zimacube-fan.service`](host/zimacube-fan.service)), and once a minute:
 
 - reads the NIC temperature and the hottest NVMe drive's Sensor 2 (`temp3_input`; Sensor 1 on
   Samsung 980s sticks at 83–84 °C),
-- writes `T <nic> <nvme>` to `/dev/serial/by-id/usb-Espressif*` and reads the C3's reply,
+- writes the curves and `T <nic> <nvme>` to `/dev/serial/by-id/usb-Espressif*` and reads the C3's reply,
 - optionally pushes `NIC 57C 10000Mb eth0, NVMe 38C, fan NIC 49% 2520rpm NVMe 30% 1290rpm` to an
   Uptime Kuma push monitor (the ping value = NIC °C).
 
-Its settings go in `kuma-nic-temp.conf` next to the script, never in the script itself; start from
-[`host/kuma-nic-temp.conf.example`](host/kuma-nic-temp.conf.example). The Kuma push URL contains a
-secret token, so the file must be root-owned with mode 600 (the script refuses one that others can write).
-Without a config file it runs with defaults: fan control only, no Kuma push.
+Its settings are in `/DATA/zimacube-fan/zimacube-fan.conf`; all of them are explained in
+[`host/zimacube-fan.conf.example`](host/zimacube-fan.conf.example). The Kuma push URL contains a secret
+token, so the file is root-owned with mode 600 (the script refuses one that others can write).
+After a change: `sudo systemctl restart zimacube-fan`.
 
 | Setting | Default | |
 |---|---|---|
@@ -198,29 +215,19 @@ Without a config file it runs with defaults: fan control only, no Kuma push.
 | `NVME_PCI` | all NVMe drives | PCI device of the bay switch, to leave a boot drive out |
 | `DOWN_AT` | 95 | Kuma "down" at this NIC °C |
 | `INTERVAL` | 60 | seconds; the C3 goes to full speed after 180 s without data |
-| `NIC_CURVE` | empty = built-in `50 75 30 2` | `<tLow> <tHigh> <dutyMin> [<band>]`, see [Fan curves](#fan-curves) (firmware 1.1+; `band` 1.2+) |
-| `NVME_CURVE` | empty = built-in `45 70 30 2` | the same for the NVMe fan |
+| `NIC_CURVE` | `45 65 30 2` | `<tLow> <tHigh> <dutyMin> [<band>]`, see [Fan curves](#fan-curves) |
+| `NVME_CURVE` | `45 70 30 2` | the same for the NVMe fan |
 
-The curves are sent along with every reading, so a change applies after a restart of the script, and a
-C3 reset can't leave it on the built-in curve for more than a minute. If the C3 rejects a curve or doesn't
-know the command (firmware 1.0), the script logs it once to the journal (`journalctl -u kuma-nic-temp`).
+The curves are sent along with every reading, so a C3 reset can't leave it on its built-in curves for
+more than a minute. If the C3 rejects a curve or doesn't know the command (firmware 1.0), the script logs
+it once to the journal (`journalctl -u zimacube-fan`).
 
-Install:
-
-```sh
-cp kuma-nic-temp.sh kuma-nic-temp.conf.example flash.sh fan-view.sh /DATA/
-cd /DATA && cp kuma-nic-temp.conf.example kuma-nic-temp.conf
-chown root:root kuma-nic-temp.* flash.sh fan-view.sh && chmod 700 kuma-nic-temp.sh flash.sh fan-view.sh && chmod 600 kuma-nic-temp.conf
-# edit kuma-nic-temp.conf, then run it as a service, e.g.:
-systemd-run --unit=kuma-nic-temp --collect /DATA/kuma-nic-temp.sh
-```
-
-The `trap "" HUP` at the top matters: the C3's port becomes the service's controlling terminal, so
-a C3 reset or re-plug would otherwise kill it with SIGHUP.
+The `trap "" HUP` at the top of the script matters: the C3's port becomes its controlling terminal, so a
+C3 reset or re-plug would otherwise kill it with SIGHUP.
 
 ### Watching the C3 from the NAS
 
-[`host/fan-view.sh`](host/fan-view.sh) (as root, next to `kuma-nic-temp.sh`) shows what the OLED shows,
+`sudo /DATA/zimacube-fan/fan-view.sh` ([`host/fan-view.sh`](host/fan-view.sh)) shows what the OLED shows,
 refreshed every 5 s, plus the curves the C3 is using. Handy when the NAS is closed up:
 
 ```
@@ -238,16 +245,27 @@ one retry there or one `--` refresh here.
 ### Updating the firmware in the NAS
 
 The C3 can be flashed where it is, over the same USB cable: its native USB port puts it into the
-bootloader on command, no button needed. [`host/flash.sh`](host/flash.sh) (as root) does it all:
+bootloader on command, no button needed. Running the installer again does it, or
+[`host/flash.sh`](host/flash.sh) on its own (as root):
 
 ```sh
-/DATA/flash.sh 1.2          # download v1.2 from Releases; display size taken from the C3's VER? answer
-/DATA/flash.sh 1.2 oled64   # or name the build
-/DATA/flash.sh ./zimacube-fan-1.2-oled32.factory.bin   # or flash a local file
+/DATA/zimacube-fan/flash.sh latest       # latest release; display size taken from the C3's VER? answer
+/DATA/zimacube-fan/flash.sh 1.3 oled64   # a given release and build
+/DATA/zimacube-fan/flash.sh ./zimacube-fan-1.3-oled32.factory.bin   # a local file
 ```
 
-It stops the `kuma-nic-temp` service (it holds the port), flashes, checks `VER?` and starts the service
-again (a `systemd-run` unit is started the same way, from `kuma-nic-temp.sh` next to `flash.sh`). The
-fans run at full speed for the minute or so this takes. It uses `esptool` if it's installed, else a
-throwaway `python:3-slim` Docker container (ZimaOS has Docker but no Python). If a flash fails, just run
-it again: the C3's ROM bootloader can't be overwritten.
+It stops the `zimacube-fan` service (it holds the port), flashes, checks `VER?` and starts the service
+again. The fans run at full speed for the minute or so this takes. It uses `esptool` if it's installed,
+else a throwaway `python:3-slim` Docker container (ZimaOS has Docker but no Python). If a flash fails,
+just run it again: the C3's ROM bootloader can't be overwritten.
+
+### Manual install
+
+Without the installer: copy the files from `host/` to a folder on a disk that survives updates, then
+
+```sh
+cd /DATA/zimacube-fan && cp zimacube-fan.conf.example zimacube-fan.conf
+chown root:root * && chmod 700 *.sh && chmod 600 zimacube-fan.conf
+cp zimacube-fan.service /etc/systemd/system/   # fix ExecStart if the folder differs
+systemctl daemon-reload && systemctl enable --now zimacube-fan
+```

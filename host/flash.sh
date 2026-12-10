@@ -1,16 +1,17 @@
 #!/bin/bash
 # Flash zimacube-fan firmware onto the C3 while it stays plugged into the NAS (run as root).
-#   flash.sh 1.1                    download v1.1 from GitHub Releases, display size from the C3 (VER?)
-#   flash.sh 1.1 oled64             same, for the 0.96" 128x64 build
+#   flash.sh latest                 download the latest release, display size from the C3 (VER?)
+#   flash.sh 1.3                    a given release
+#   flash.sh 1.3 oled64             same, for the 0.96" 128x64 build
 #   flash.sh /path/to/x.factory.bin flash a local file
-# Stops the kuma-nic-temp service while flashing (it holds the port), then starts it again.
+# Stops the zimacube-fan service while flashing (it holds the port), then starts it again.
 # The fans run at full speed while the C3 resets and flashes (no PWM signal = full speed).
 # esptool: used from PATH if installed, else run in a throwaway python:3-slim Docker container.
 set -u
 
 REPO=tophe75/zimacube-fan
-SERVICE=kuma-nic-temp
-SCRIPT=${SCRIPT:-$(dirname "$(readlink -f "$0")")/kuma-nic-temp.sh}
+SERVICE=zimacube-fan
+SCRIPT=${SCRIPT:-$(dirname "$(readlink -f "$0")")/zimacube-fan.sh}
 FAN_GLOB='/dev/serial/by-id/usb-Espressif_*'
 
 die() { echo "flash.sh: $*" >&2; exit 1; }
@@ -61,6 +62,10 @@ if [ -f "$1" ]; then
   BIN=$(readlink -f "$1")
 else
   VER=$1
+  if [ "$VER" = latest ]; then
+    VER=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1)
+    [ -n "$VER" ] || die "could not look up the latest release"
+  fi
   SIZE=${2:-}
   if [ -z "$SIZE" ]; then
     case $before in *oled=32*) SIZE=oled32 ;; *oled=64*) SIZE=oled64 ;;

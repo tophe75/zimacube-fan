@@ -1,5 +1,5 @@
-# Config for kuma-nic-temp.sh. Copy it next to the script as kuma-nic-temp.conf, then:
-#   chown root:root kuma-nic-temp.conf && chmod 600 kuma-nic-temp.conf
+# Config for zimacube-fan.sh. Copy it next to the script as zimacube-fan.conf, then:
+#   chown root:root zimacube-fan.conf && chmod 600 zimacube-fan.conf
 # It is sourced as bash by root. Every line is optional; an empty file = fan control only, no Kuma.
 
 # Uptime Kuma push monitor: its "Push URL" up to (not including) the "?". Contains the secret token.

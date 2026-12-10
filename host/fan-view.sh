@@ -1,9 +1,9 @@
 #!/bin/bash
 # zimacube-fan viewer: shows what the C3's OLED shows, refreshed every 5 s (Ctrl-C to stop). Run as root.
-# Reads the same config as kuma-nic-temp.sh (next to this script, or $CONF) for NIC_MAC / NVME_PCI.
-# Shares the C3's port with the running kuma-nic-temp service; if both ask at the same moment, the
+# Reads the same config as zimacube-fan.sh (next to this script, or $CONF) for NIC_MAC / NVME_PCI.
+# Shares the C3's port with the running zimacube-fan service; if both ask at the same moment, the
 # worst case is one retry there or one "--" refresh here.
-CONF=${CONF:-$(dirname "$(readlink -f "$0")")/kuma-nic-temp.conf}
+CONF=${CONF:-$(dirname "$(readlink -f "$0")")/zimacube-fan.conf}
 NIC_MAC=""; NVME_PCI=""; FAN_GLOB='/dev/serial/by-id/usb-Espressif_*'
 if [ -f "$CONF" ]; then
   if [ "$(stat -c %u "$CONF")" != 0 ] || [ -n "$(find "$CONF" -perm /022)" ]; then

@@ -1,0 +1,14 @@
+[Unit]
+Description=zimacube-fan host script (temperatures to the ESP32-C3 fan controller, optional Kuma push)
+Documentation=https://github.com/tophe75/zimacube-fan
+RequiresMountsFor=/DATA
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/DATA/zimacube-fan/zimacube-fan.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
