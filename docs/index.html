@@ -10,8 +10,9 @@
   @media (prefers-color-scheme: dark) { :root { --fg: #e6e9ee; --muted: #9aa4b1; --line: #343a43; --card: #1b1f25; --accent: #6aa7ff; } }
   body { font: 16px/1.55 "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; color: var(--fg); max-width: 760px; margin: 40px auto; padding: 0 20px; }
   h1 { font-size: 1.7rem; margin: 0 0 4px; }
-  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
-  p.lead { color: var(--muted); margin: 0 0 28px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; }
+  h3 { font-size: 1rem; margin: 22px 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
   .card h3 { margin: 0 0 4px; font-size: 1rem; }
@@ -21,26 +22,130 @@
   td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .note { color: var(--muted); font-size: .9rem; }
   pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
-  pre code { border: 0; padding: 0; }
+  pre code { border: 0; padding: 0; background: none; }
   img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   a { color: var(--accent); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 3px 0; }
+  nav { font-size: .92rem; }
   esp-web-install-button [slot="unsupported"], esp-web-install-button [slot="not-allowed"] { color: #c0392b; font-size: .92rem; }
 </style>
 </head>
 <body>
-<h1>zimacube-fan installer</h1>
-<p class="lead">Flash the ESP32-C3 fan controller straight from the browser. Firmware v1.3 ·
-  <a href="https://github.com/tophe75/zimacube-fan">source and docs</a></p>
+<h1>zimacube-fan</h1>
+<p class="lead">Extra cooling for a ZimaCube Pro NAS (ZimaOS): two small 40 mm fans, one on the 10G network card
+  and one on the NVMe drive bay, driven by an ESP32-C3 that follows the NAS's own temperature readings.
+  Firmware v1.3 · <a href="https://github.com/tophe75/zimacube-fan">source and full docs</a></p>
 
-<h2>1. Plug in the C3</h2>
+<nav><a href="#how">How it works</a> · <a href="#parts">1. Parts</a> · <a href="#build">2. Build and wire</a> ·
+  <a href="#install">3. Install</a> · <a href="#kuma">4. Uptime Kuma</a> · <a href="#flash">Flash from this browser</a> ·
+  <a href="#more">More</a></nav>
+
+<h2 id="how">How it works</h2>
+<pre><code> ZimaCube (ZimaOS)                         ESP32-C3 (inside the case)
+┌──────────────────────────┐   USB cable   ┌──────────────────────────┐
+│ zimacube-fan service     │──────────────▶│ fan curve per fan        │──▶ fan 1 → NIC heatsink
+│ reads NIC + NVMe temps   │  power and    │ PWM speed + rpm readback │──▶ fan 2 → NVMe bay
+│ once a minute            │◀──────────────│ small OLED status screen │
+│ (optional: Uptime Kuma)  │   fan status  └──────────────────────────┘
+└──────────────────────────┘</code></pre>
+<ul>
+  <li>The C3 is powered by a USB port of the NAS and talks to it over that cable. No Wi-Fi, no network.</li>
+  <li>A small service on the NAS sends the temperatures once a minute; the C3 sets each fan's speed from its own
+    curve and reports the speeds back.</li>
+  <li><strong>Fail-safe:</strong> the fans run at full speed if the C3 gets no temperatures for 3 minutes, and also
+    if the C3 is unplugged or resetting.</li>
+  <li>Everything site-specific (the curves, the Kuma URL, which NIC and drives to read) is in one config file on
+    the NAS. The firmware has no settings.</li>
+</ul>
+<table>
+  <tr><th>Fan</th><th>Cools</th><th>Default curve</th></tr>
+  <tr><td>1 · Noctua NF-A4x20 5V PWM</td><td>10G NIC heatsink</td><td>≤ 45 °C → 30 %, rising to 100 % at 65 °C</td></tr>
+  <tr><td>2 · Noctua NF-A4x10 5V PWM</td><td>4-bay NVMe drives</td><td>≤ 45 °C → 30 %, rising to 100 % at 70 °C</td></tr>
+</table>
+
+<h2 id="parts">1. Parts</h2>
+<table>
+  <tr><th>Qty</th><th>Part</th><th>Notes</th></tr>
+  <tr><td>1</td><td>ESP32-C3 SuperMini</td><td>any ESP32-C3 board with native USB works; pin positions differ</td></tr>
+  <tr><td>1</td><td>Noctua NF-A4x20 <strong>5V</strong> PWM</td><td>fan 1, NIC</td></tr>
+  <tr><td>1</td><td>Noctua NF-A4x10 <strong>5V</strong> PWM</td><td>fan 2, NVMe bay. 12 V fans don't work: USB gives only 5 V</td></tr>
+  <tr><td>1</td><td>SSD1306 OLED, I2C (4 pins)</td><td>optional. 0.91" 128×32, or 0.96" 128×64 (pick its build)</td></tr>
+  <tr><td>2</td><td>1 kΩ resistor</td><td>in series in each PWM line</td></tr>
+  <tr><td>2</td><td>10 kΩ resistor</td><td>tach pull-ups to 3V3</td></tr>
+  <tr><td>2</td><td>4-pin fan header (male, 2.54 mm)</td><td>to plug the fans in without cutting their leads</td></tr>
+  <tr><td>1</td><td>USB-C data cable</td><td>to the NAS; carries power and serial</td></tr>
+</table>
+
+<h2 id="build">2. Build and wire</h2>
+<img src="wiring.svg" alt="Wiring diagram: ESP32-C3 SuperMini, two Noctua 5V PWM fans and an I2C OLED">
+<table>
+  <tr><th>C3 pin</th><th>Goes to</th><th>Via</th></tr>
+  <tr><td><strong>5V</strong></td><td>fan 1 and fan 2 +5V (yellow)</td><td>direct</td></tr>
+  <tr><td><strong>GND</strong></td><td>OLED GND, fan 1 and fan 2 GND (black)</td><td>direct</td></tr>
+  <tr><td><strong>3V3</strong></td><td>OLED VCC, both tach pull-ups</td><td>pull-ups are 10 kΩ</td></tr>
+  <tr><td><strong>GPIO 3 / 4</strong></td><td>OLED SDA / SCL</td><td>direct</td></tr>
+  <tr><td><strong>GPIO 6</strong></td><td>fan 1 PWM (blue)</td><td>1 kΩ in series</td></tr>
+  <tr><td><strong>GPIO 5</strong></td><td>fan 2 PWM (blue)</td><td>1 kΩ in series</td></tr>
+  <tr><td><strong>GPIO 7</strong></td><td>fan 1 tach (green)</td><td>direct, plus 10 kΩ to 3V3</td></tr>
+  <tr><td><strong>GPIO 10</strong></td><td>fan 2 tach (green)</td><td>direct, plus 10 kΩ to 3V3</td></tr>
+</table>
+<ul>
+  <li>Pull the tach lines up to <strong>3V3</strong>, never 5V: the C3's pins aren't 5 V tolerant.</li>
+  <li>The OLED's VCC goes to <strong>3V3</strong>. Check its labels: some modules print <code>VCC GND</code>, others
+    <code>GND VCC</code>.</li>
+  <li>Fan 1 blows straight onto the NIC's heatsink, fan 2 onto the NVMe bay. Keep the board and bare leads off the
+    chassis metal.</li>
+</ul>
+<p class="note">Connector pinout, pins to leave free and more: <a href="https://github.com/tophe75/zimacube-fan#2-build-and-wire">Build and wire</a>.</p>
+
+<h2 id="install">3. Install</h2>
+<p>Plug the C3 into a USB port of the NAS and run this on the NAS (SSH, as a user that can sudo):</p>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/tophe75/zimacube-fan/main/install.sh | sudo bash</code></pre>
+<p>It:</p>
+<ol>
+  <li>installs the service script, its config and the helper scripts to <code>/DATA/zimacube-fan/</code>,</li>
+  <li>creates the config with the default curves and asks for an optional Uptime Kuma push URL (see <a href="#kuma">step 4</a>; Enter skips it),</li>
+  <li>flashes the C3 with the latest firmware unless it already runs it (a blank C3 too: it asks which display),</li>
+  <li>runs the script as the systemd service <code>zimacube-fan</code>, which starts at boot and survives ZimaOS updates,</li>
+  <li>shows the C3's first answer.</li>
+</ol>
+<table>
+  <tr><th>To</th><th>Run</th></tr>
+  <tr><td>watch it working</td><td><code>sudo /DATA/zimacube-fan/fan-view.sh</code> (what the OLED shows, plus the curves)</td></tr>
+  <tr><td>update (scripts and firmware)</td><td>the same install command again; your config is kept</td></tr>
+  <tr><td>change the curves or Kuma URL</td><td>edit <code>/DATA/zimacube-fan/zimacube-fan.conf</code>, then <code>sudo systemctl restart zimacube-fan</code></td></tr>
+  <tr><td>uninstall</td><td><code>sudo /DATA/zimacube-fan/uninstall.sh</code> (<code>--purge</code> also deletes the folder)</td></tr>
+  <tr><td>see the log</td><td><code>journalctl -u zimacube-fan</code></td></tr>
+</table>
+
+<h2 id="kuma">4. Uptime Kuma monitor (optional)</h2>
+<p>The service can report to Uptime Kuma once a minute: the NIC temperature as a chart, both fans' speed in each
+  heartbeat, and an alert if the NIC gets too hot or the service stops reporting.</p>
+<ol>
+  <li>In Kuma: <strong>Add New Monitor</strong>, Monitor Type <strong>Push</strong>.</li>
+  <li><strong>Heartbeat Interval</strong> <code>120</code> (the service pushes every 60 s), <strong>Retries</strong> <code>1</code>.</li>
+  <li>Copy the <strong>Push URL</strong>, add your notifications and <strong>Save</strong>.</li>
+  <li><strong>New install:</strong> paste the URL when the installer asks (hidden input; the part from <code>?</code> on
+    is cut off for you). <strong>Already installed:</strong> add <code>KUMA_URL='…/api/push/&lt;token&gt;'</code> (up to,
+    not including, the <code>?</code>) to the config and restart the service.</li>
+</ol>
+<p>Status is <strong>down</strong> when the NIC reaches 95 °C or no push arrives in time. The response-time chart is
+  the NIC temperature in °C (Kuma labels it ms). The Push URL contains a secret token: keep it out of issues and logs.</p>
+
+<h2 id="flash">Flash from this browser (optional)</h2>
+<p>The installer flashes the C3 on the NAS, so you don't need this. It's for testing the controller on the bench
+  first, or for flashing without the NAS.</p>
+
+<h3>Plug in the C3</h3>
 <p>Use a USB-C <em>data</em> cable to this computer, and a desktop Chrome or Edge (Web Serial).
-  If no port shows up in step 2, hold the board's <strong>BOOT</strong> button while plugging it in.</p>
+  If no port shows up, hold the board's <strong>BOOT</strong> button while plugging it in.</p>
 
-<h2>2. Pick your display and install</h2>
+<h3>Pick your display and install</h3>
 <div class="cards">
   <div class="card">
     <h3>0.91" OLED, 128×32</h3>
-    <p>The small 4-pin module. Two lines, one per fan.</p>
+    <p>The small 4-pin module. Two lines, one per fan. Also for no display.</p>
     <esp-web-install-button manifest="manifest-oled32.json">
       <span slot="unsupported">This browser can't flash: use desktop Chrome or Edge.</span>
       <span slot="not-allowed">Open this page over HTTPS.</span>
@@ -56,9 +161,10 @@
   </div>
 </div>
 <p class="note">Both display sizes answer the same on I2C, so the firmware can't tell them apart: a wrong pick
-  only garbles the screen; the fans work either way. No display at all is fine too.</p>
+  only garbles the screen; the fans work either way. The installer may say it's looking for Wi-Fi settings: the C3
+  has none, so skip that.</p>
 
-<h2>3. Check the wiring</h2>
+<h3>Check the wiring</h3>
 <p>After installing, open <strong>Logs &amp; Console</strong> in the installer dialog and type:</p>
 <table>
   <tr><th>Type</th><th>Right answer</th></tr>
@@ -68,17 +174,11 @@
   <tr><td><code>T 40 40</code>, then <code>T 99 99</code></td><td>rpm &gt; 0 on both, much higher the second time</td></tr>
   <tr><td><code>T 63 30</code></td><td>only the NIC fan speeds up (93 %; 66 % on firmware before 1.3)</td></tr>
 </table>
-<p class="note">The installer may say it's looking for Wi-Fi settings: the C3 has none (no network), so skip that.</p>
+<p class="note">What a wrong answer means: <a href="https://github.com/tophe75/zimacube-fan#checking-the-wiring-optional-on-a-pc">Checking the wiring</a>.</p>
 
-<h2>4. Connect it to the NAS</h2>
-<p>Plug the C3 into a USB port of the NAS and run this there (SSH). It installs the host script that sends the
-  temperatures once a minute, as a service that survives reboots and ZimaOS updates, and asks for an optional
-  Uptime Kuma push URL. It can also do the flashing for you, so steps 1–2 are optional:</p>
-<pre><code>curl -fsSL https://raw.githubusercontent.com/tophe75/zimacube-fan/main/install.sh | sudo bash</code></pre>
-<p>Details: <a href="https://github.com/tophe75/zimacube-fan#install">Install</a> and
-  <a href="https://github.com/tophe75/zimacube-fan#host-side">Host side</a>.</p>
-
-<h2>Wiring</h2>
-<img src="wiring.svg" alt="Wiring diagram: ESP32-C3 SuperMini, two Noctua 5V PWM fans and an I2C OLED">
+<h2 id="more">More</h2>
+<p>In the <a href="https://github.com/tophe75/zimacube-fan#reference">README's reference section</a>:
+  settings, how the fan curves and their dead band work, the fail-safe, watching the C3 from the NAS, updating
+  the firmware in place, manual install, the serial protocol and building the firmware.</p>
 </body>
 </html>

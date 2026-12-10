@@ -33,7 +33,8 @@ on the NVMe drive bay, driven by an ESP32-C3 board that follows the NAS's own te
 | 2 | Noctua NF-A4x10 5V PWM | 4-bay NVMe drives | ≤ 45 °C → 30 %, rising to 100 % at 70 °C |
 
 **Getting started:** buy the [parts](#1-parts), [build and wire](#2-build-and-wire) the controller, then
-[install](#3-install) with one command on the NAS. Everything after that is [reference](#reference).
+[install](#3-install) with one command on the NAS. If you use Uptime Kuma, [add a push monitor](#4-uptime-kuma-monitor-optional).
+Everything after that is [reference](#reference).
 
 ## 1. Parts
 
@@ -143,7 +144,8 @@ curl -fsSL https://raw.githubusercontent.com/tophe75/zimacube-fan/main/install.s
 It:
 
 1. installs the service script, its config, `fan-view.sh`, `flash.sh` and `uninstall.sh` to `/DATA/zimacube-fan/`,
-2. creates the config with the default curves and asks for an optional Uptime Kuma push URL,
+2. creates the config with the default curves and asks for an optional Uptime Kuma push URL
+   (see [step 4](#4-uptime-kuma-monitor-optional); Enter skips it),
 3. flashes the C3 with the latest firmware unless it already runs it (a blank C3 too: it asks which display),
 4. runs the script as the systemd service `zimacube-fan`, which starts at boot and survives ZimaOS updates,
 5. shows the C3's first answer.
@@ -160,6 +162,39 @@ That's it. To see it working: `sudo /DATA/zimacube-fan/fan-view.sh` (see
 
 Installer options (e.g. a given version, no flashing): see the top of [`install.sh`](install.sh), used as
 `| sudo ZCF_NO_FLASH=1 bash`.
+
+## 4. Uptime Kuma monitor (optional)
+
+The service can report to [Uptime Kuma](https://github.com/louislam/uptime-kuma) once a minute. You
+get the NIC temperature as a chart, both fans' speed in every heartbeat's message, and an alert if the
+NIC gets too hot or the service stops reporting. Skip this if you don't use Kuma: the fans work the same.
+
+1. In Kuma: **Add New Monitor**, Monitor Type **Push**.
+2. **Friendly Name** e.g. `NAS fans`. **Heartbeat Interval** `120` (the service pushes every 60 s, so one
+   missed push doesn't alert). **Retries** `1`.
+3. Copy the **Push URL** it shows, something like
+   `https://kuma.example.com/api/push/AbCdEf123?status=up&msg=OK&ping=`, add your notifications and
+   **Save**.
+4. Give the URL to the service:
+   - **New install:** paste it when the installer asks (the input is hidden; the part from `?` on is
+     cut off for you). Easiest is to create the monitor before running step 3.
+   - **Already installed:** add it to the config, up to but not including the `?`, then restart:
+
+     ```sh
+     sudo nano /DATA/zimacube-fan/zimacube-fan.conf     # KUMA_URL='https://kuma.example.com/api/push/AbCdEf123'
+     sudo systemctl restart zimacube-fan
+     ```
+
+The monitor turns green within a minute. What it shows:
+
+| In Kuma | Is |
+|---|---|
+| status | **up**; **down** when the NIC reaches `DOWN_AT` (95 °C), or when no push arrives within the heartbeat interval (service stopped, NAS down) |
+| response time chart | the NIC temperature in °C (Kuma labels it ms) |
+| message | `NIC 57C 10000Mb eth0, NVMe 38C, fan NIC 49% 2520rpm NVMe 30% 1290rpm`; `FAILSAFE` is added when a fan runs at full speed for lack of data |
+
+The Push URL contains a secret token: anyone with it can push to your monitor. The config file is
+root-only (mode 600) for that reason; don't paste the URL into issues or logs.
 
 ## Reference
 
@@ -191,8 +226,7 @@ After a change: `sudo systemctl restart zimacube-fan`.
 | `NIC_CURVE` | `45 65 30 2` | `<tLow> <tHigh> <dutyMin> [<band>]`, see [Fan curves](#fan-curves) |
 | `NVME_CURVE` | `45 70 30 2` | the same for the NVMe fan |
 
-The Kuma message looks like `NIC 57C 10000Mb eth0, NVMe 38C, fan NIC 49% 2520rpm NVMe 30% 1290rpm`, and
-the ping value is the NIC °C, so Kuma's response-time chart is the NIC temperature.
+What Kuma shows: see [Uptime Kuma monitor](#4-uptime-kuma-monitor-optional).
 
 ### Fan curves
 
