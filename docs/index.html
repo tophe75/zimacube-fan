@@ -44,12 +44,12 @@
 
 <h2 id="how">How it works</h2>
 <pre class="diagram"><code> ZimaCube (ZimaOS)                         ESP32-C3 (inside the case)
-┌──────────────────────────┐   USB cable   ┌──────────────────────────┐
-│ zimacube-fan service     │──────────────▶│ fan curve per fan        │──▶ fan 1 → NIC heatsink
-│ reads NIC + NVMe temps   │  power and    │ PWM speed + rpm readback │──▶ fan 2 → NVMe bay
-│ once a minute            │◀──────────────│ small OLED status screen │
-│ (optional: Uptime Kuma)  │   fan status  └──────────────────────────┘
-└──────────────────────────┘</code></pre>
++--------------------------+   USB cable   +--------------------------+
+| zimacube-fan service     |-------------->| fan curve per fan        |--> fan 1 -> NIC heatsink
+| reads NIC + NVMe temps   |  power and    | PWM speed + rpm readback |--> fan 2 -> NVMe bay
+| once a minute            |<--------------| small OLED status screen |
+| (optional: Uptime Kuma)  |   fan status  +--------------------------+
++--------------------------+</code></pre>
 <ul>
   <li>The C3 is powered by a USB port of the NAS and talks to it over that cable. No Wi-Fi, no network.</li>
   <li>A small service on the NAS sends the temperatures once a minute; the C3 sets each fan's speed from its own

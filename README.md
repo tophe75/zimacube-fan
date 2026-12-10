@@ -10,12 +10,12 @@ on the NVMe drive bay, driven by an ESP32-C3 board that follows the NAS's own te
 
 ```
  ZimaCube (ZimaOS)                         ESP32-C3 (inside the case)
-┌──────────────────────────┐   USB cable   ┌──────────────────────────┐
-│ zimacube-fan service     │──────────────▶│ fan curve per fan        │──▶ fan 1 → NIC heatsink
-│ reads NIC + NVMe temps   │  power and    │ PWM speed + rpm readback │──▶ fan 2 → NVMe bay
-│ once a minute            │◀──────────────│ small OLED status screen │
-│ (optional: Uptime Kuma)  │   fan status  └──────────────────────────┘
-└──────────────────────────┘
++--------------------------+   USB cable   +--------------------------+
+| zimacube-fan service     |-------------->| fan curve per fan        |--> fan 1 -> NIC heatsink
+| reads NIC + NVMe temps   |  power and    | PWM speed + rpm readback |--> fan 2 -> NVMe bay
+| once a minute            |<--------------| small OLED status screen |
+| (optional: Uptime Kuma)  |   fan status  +--------------------------+
++--------------------------+
 ```
 
 - The C3 is powered by a USB port of the NAS and talks to it over that cable. No Wi-Fi, no network.
