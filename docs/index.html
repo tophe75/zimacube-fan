@@ -23,6 +23,7 @@
   .note { color: var(--muted); font-size: .9rem; }
   pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
   pre code { border: 0; padding: 0; background: none; }
+  pre.diagram { font-size: 12.5px; line-height: 1.3; }
   img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   a { color: var(--accent); }
   ul, ol { padding-left: 22px; }
@@ -42,7 +43,7 @@
   <a href="#more">More</a></nav>
 
 <h2 id="how">How it works</h2>
-<pre><code> ZimaCube (ZimaOS)                         ESP32-C3 (inside the case)
+<pre class="diagram"><code> ZimaCube (ZimaOS)                         ESP32-C3 (inside the case)
 ┌──────────────────────────┐   USB cable   ┌──────────────────────────┐
 │ zimacube-fan service     │──────────────▶│ fan curve per fan        │──▶ fan 1 → NIC heatsink
 │ reads NIC + NVMe temps   │  power and    │ PWM speed + rpm readback │──▶ fan 2 → NVMe bay
