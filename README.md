@@ -31,7 +31,7 @@ lid, blowing down a short duct onto the NIC heatsink, the NIC runs at 52–53 °
 | Fan | Model | Cools | Default curve |
 |---|---|---|---|
 | 1 | Noctua NF-A4x20 5V PWM | 10G NIC (M.2 module): sits under the printed lid and blows down a duct onto its heatsink | ≤ 45 °C → 30 %, rising to 100 % at 65 °C |
-| 2 | Noctua NF-A4x10 5V PWM | 4-bay NVMe drives | ≤ 45 °C → 30 %, rising to 100 % at 70 °C |
+| 2 | Noctua NF-A4x10 5V PWM | 4-bay NVMe drives: mounted on the inside of the printed side panel | ≤ 45 °C → 30 %, rising to 100 % at 70 °C |
 
 **Getting started:** buy the [parts](#1-parts), [build and wire](#2-build-and-wire) the controller, then
 [install](#3-install) with one command on the NAS. If you use Uptime Kuma, [add a push monitor](#4-uptime-kuma-monitor-optional).
@@ -60,8 +60,8 @@ In [`cad/`](cad/), as STL. They replace the ZimaCube's top lid and side panel.
 |---|---|---|
 | [`lid.stl`](cad/lid.stl) | top lid with a hex grille and a mount for fan 1 (four Ø3.4 holes on 32 mm, square frame around the fan); held by the ZimaCube's own metal brackets | 220 × 240 × 3.5 |
 | [`lid-duct.stl`](cad/lid-duct.stl) | duct that hangs under fan 1 and narrows to a 23 × 25 mm outlet over the NIC heatsink; a 3 mm notch in the outlet steers the air across the fins | 42 × 57 × 44.5 |
-| [`side-panel.stl`](cad/side-panel.stl) | side panel with one 40 mm fan opening, a channel for the 0.91" OLED and a holder with a cable channel | 220 × 216.5 × 15.5 |
-| [`side-panel-clip.stl`](cad/side-panel-clip.stl) | small clip for the side panel | 18 × 9 × 2 |
+| [`side-panel.stl`](cad/side-panel.stl) | side panel with a grille and mount for fan 2 (four Ø3.4 holes on 32 mm), a channel for the 0.91" OLED and a holder for the C3 with a cable channel | 220 × 216.5 × 15.5 |
+| [`side-panel-clip.stl`](cad/side-panel-clip.stl) | clip that holds the C3 in the side panel's holder | 18 × 9 × 2 |
 
 - **Material:** PETG (it sits in warm air; PLA softens at 55–60 °C). Printed on a Bambu P1S with 0.2 mm
   layers, 2 walls, 15 % infill, no supports.
@@ -148,9 +148,9 @@ on the bench first, flash it with the **[web installer](https://tophe75.github.i
 
 - **Fan 1 (NIC):** screw it under the printed [lid](#printed-parts), with the duct below it, so the duct's
   outlet sits over the NIC heatsink, then fit the lid in place of the stock one.
-- **Fan 2 (NVMe):** aimed at the NVMe bay.
-- **The C3:** insulate the board and bare leads from the chassis metal, and plug it into a USB port of
-  the NAS. The OLED can go in the printed side panel's channel.
+- **Fan 2 (NVMe):** on the inside of the printed [side panel](#printed-parts), over its grille.
+- **The C3:** in the side panel's holder, held by the clip; the OLED goes in the panel's display channel.
+  Insulate bare leads from the chassis metal, and plug the C3 into a USB port of the NAS.
 
 ## 3. Install
 

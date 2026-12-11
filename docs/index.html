@@ -62,7 +62,7 @@
 <table>
   <tr><th>Fan</th><th>Cools</th><th>Default curve</th></tr>
   <tr><td>1 · Noctua NF-A4x20 5V PWM</td><td>10G NIC: under a printed lid, blowing down a duct onto the heatsink</td><td>≤ 45 °C → 30 %, rising to 100 % at 65 °C</td></tr>
-  <tr><td>2 · Noctua NF-A4x10 5V PWM</td><td>4-bay NVMe drives</td><td>≤ 45 °C → 30 %, rising to 100 % at 70 °C</td></tr>
+  <tr><td>2 · Noctua NF-A4x10 5V PWM</td><td>4-bay NVMe drives: on the inside of the printed side panel</td><td>≤ 45 °C → 30 %, rising to 100 % at 70 °C</td></tr>
 </table>
 
 <h2 id="parts">1. Parts</h2>
@@ -84,8 +84,8 @@
   <tr><th>File</th><th>Part</th></tr>
   <tr><td><code>lid.stl</code></td><td>top lid with a hex grille and a mount for fan 1</td></tr>
   <tr><td><code>lid-duct.stl</code></td><td>duct under fan 1, narrowing to a 23 × 25 mm outlet over the NIC heatsink</td></tr>
-  <tr><td><code>side-panel.stl</code></td><td>side panel with a 40 mm fan opening, an OLED channel and a cable holder</td></tr>
-  <tr><td><code>side-panel-clip.stl</code></td><td>small clip for the side panel</td></tr>
+  <tr><td><code>side-panel.stl</code></td><td>side panel with a mount for fan 2, an OLED channel and a holder for the C3</td></tr>
+  <tr><td><code>side-panel-clip.stl</code></td><td>clip that holds the C3 in the side panel's holder</td></tr>
 </table>
 <p class="note">Fan 1 is held by 4 × M3 screws (about 25–30 mm) through the lid and the fan into the duct.</p>
 
@@ -106,8 +106,8 @@
   <li>Pull the tach lines up to <strong>3V3</strong>, never 5V: the C3's pins aren't 5 V tolerant.</li>
   <li>The OLED's VCC goes to <strong>3V3</strong>. Check its labels: some modules print <code>VCC GND</code>, others
     <code>GND VCC</code>.</li>
-  <li>Fan 1 goes under the printed lid with the duct below it, so the outlet sits over the NIC heatsink; fan 2 is aimed at the
-    NVMe bay. Keep the C3 and bare leads off the chassis metal.</li>
+  <li>Fan 1 goes under the printed lid with the duct below it, so the outlet sits over the NIC heatsink; fan 2 goes on the inside of the
+    side panel. The C3 sits in the side panel's holder (with the clip), the OLED in its channel. Keep bare leads off the chassis metal.</li>
 </ul>
 <p class="note">Connector pinout, pins to leave free and more: <a href="https://github.com/tophe75/zimacube-fan#2-build-and-wire">Build and wire</a>.</p>
 
